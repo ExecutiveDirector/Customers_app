@@ -40,6 +40,17 @@ Future<void> main() async {
         o.sendDefaultPii = false;
         o.attachScreenshot = false;
         o.tracesSampleRate = 0;
+        // Broken product image links (dead third-party URLs, bad stored
+        // paths) are handled by each image's placeholder; reporting every
+        // render of them only buries real errors.
+        o.beforeSend = (event, hint) {
+          final String text =
+              '${event.throwable ?? ''} ${event.message?.formatted ?? ''}';
+          final bool isImageNoise =
+              text.contains('NetworkImageLoadException') ||
+                  text.contains('No host specified in URI file:');
+          return isImageNoise ? null : event;
+        };
       });
       Sentry.configureScope((scope) => scope.setTag('app', 'customer'));
     } catch (e) {

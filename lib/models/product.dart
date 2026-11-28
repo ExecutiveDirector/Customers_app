@@ -1,6 +1,7 @@
 // lib/models/product.dart
 import 'dart:convert';
 import 'package:equatable/equatable.dart';
+import '../utils/image_url.dart';
 
 /// One outlet that currently stocks a product — from getProductDetails'
 /// `available_at` array. Lets the product detail screen show where it can
@@ -131,7 +132,7 @@ class Product extends Equatable {
     final dynamic rawImages = json['images'];
     if (rawImages is List) {
       parsedImages = rawImages
-          .map((dynamic e) => e?.toString() ?? '')
+          .map((dynamic e) => normalizeImageUrl(e?.toString()))
           .where((String e) => e.isNotEmpty)
           .toList();
     }
@@ -142,7 +143,8 @@ class Product extends Equatable {
       price: (json['price'] as num?)?.toDouble() ??
           (json['base_price'] as num?)?.toDouble() ??
           0.0,
-      image: json['image'] as String? ?? json['image_url'] as String? ?? '',
+      image: normalizeImageUrl(
+          json['image'] as String? ?? json['image_url'] as String?),
       vendorName: json['vendor_name'] as String? ?? '',
       rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
       availability: json['availability'] as String? ??
