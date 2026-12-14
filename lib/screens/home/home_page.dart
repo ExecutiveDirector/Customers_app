@@ -669,6 +669,13 @@ class _HomePageState extends State<HomePage> {
         onTap: () => Navigator.pushNamed(context, Routes.orderHistory),
       ),
       QuickAction(
+        label: 'Parcel',
+        icon: Icons.inventory_2_rounded,
+        tint: const Color(0xFFFFF1F2),
+        accent: const Color(0xFFE11D48),
+        onTap: () => Navigator.pushNamed(context, Routes.parcelBooking),
+      ),
+      QuickAction(
         label: 'Help',
         icon: Icons.support_agent_rounded,
         tint: const Color(0xFFFEF3C7),
