@@ -418,7 +418,10 @@ class _HomePageState extends State<HomePage> {
   void _showSnack(String message, {bool isSuccess = false}) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
+    // Capture the messenger now: the Dismiss action can be tapped after this page
+    // has been disposed, and State.context is null by then (null-check crash).
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
       SnackBar(
         content: Row(
           children: <Widget>[
@@ -450,9 +453,7 @@ class _HomePageState extends State<HomePage> {
             ? SnackBarAction(
                 label: 'Dismiss',
                 textColor: Colors.white,
-                onPressed: () {
-                  ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                },
+                onPressed: messenger.hideCurrentSnackBar,
               )
             : null,
       ),
