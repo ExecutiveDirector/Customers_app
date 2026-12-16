@@ -1,3 +1,4 @@
+import 'package:aquagas/utils/image_url.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -44,11 +45,8 @@ Future<void> main() async {
         // paths) are handled by each image's placeholder; reporting every
         // render of them only buries real errors.
         o.beforeSend = (event, hint) {
-          final String text =
-              '${event.throwable ?? ''} ${event.message?.formatted ?? ''}';
-          final bool isImageNoise =
-              text.contains('NetworkImageLoadException') ||
-                  text.contains('No host specified in URI file:');
+          final bool isImageNoise = isImageLoadNoise(
+              '${event.throwable ?? ''} ${event.message?.formatted ?? ''}');
           return isImageNoise ? null : event;
         };
       });
@@ -78,6 +76,7 @@ Future<void> main() async {
       // suspenders for launch week.
       FlutterError.onError = (FlutterErrorDetails details) {
         FlutterError.presentError(details);
+        if (isImageLoadNoise(details.exception)) return;
         FirebaseCrashlytics.instance.recordFlutterFatalError(details);
         ErrorReportingService.logError(
           'flutter_framework',
@@ -90,6 +89,7 @@ Future<void> main() async {
       // Errors thrown outside the Flutter framework (e.g. in a Future that
       // nothing awaited) surface here instead of FlutterError.onError.
       PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+        if (isImageLoadNoise(error)) return true;
         FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
         ErrorReportingService.logError(
           'platform_dispatcher',
@@ -104,6 +104,7 @@ Future<void> main() async {
       // so launch-week crashes don't go completely dark.
       FlutterError.onError = (FlutterErrorDetails details) {
         FlutterError.presentError(details);
+        if (isImageLoadNoise(details.exception)) return;
         ErrorReportingService.logError(
           'flutter_framework',
           details.exception,
@@ -112,6 +113,7 @@ Future<void> main() async {
         );
       };
       PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+        if (isImageLoadNoise(error)) return true;
         ErrorReportingService.logError(
           'platform_dispatcher',
           error,
