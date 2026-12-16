@@ -746,14 +746,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
           icon: Icons.location_on,
           text: 'Change Location',
           onTap: () async {
-            final location = await Navigator.push<LatLng?>(
+            // ChangeLocationScreen returns {'location': LatLng, 'address': ...}
+            // (and saves the delivery location itself).
+            final dynamic result = await Navigator.push<dynamic>(
               context,
-              MaterialPageRoute(
+              MaterialPageRoute<dynamic>(
                 builder: (context) => const ChangeLocationScreen(),
               ),
             );
-            if (location != null) {
-              await _saveLocation(location);
+            if (result is Map && result['location'] is LatLng) {
+              await _saveLocation(result['location'] as LatLng);
             }
           },
         ),

@@ -36,6 +36,7 @@ import 'package:aquagas/screens/home/widgets/quick_actions.dart';
 import 'package:aquagas/screens/home/widgets/featured_products.dart';
 import 'package:aquagas/services/product_service.dart';
 import 'package:aquagas/services/auth_service.dart';
+import 'package:aquagas/services/delivery_location_service.dart';
 import 'package:aquagas/services/notification_service.dart';
 import 'package:aquagas/services/push_notification_manager.dart';
 import 'package:aquagas/screens/models/filter_option.dart';
@@ -59,7 +60,18 @@ class _HomePageState extends State<HomePage> {
 
   String? _userName;
   String? _avatarUrl;
-  String? _locationLabel;
+  // "Deliver to" label. A spot the customer picked wins; otherwise the address
+  // of where the phone is now; the profile address is only a last resort.
+  bool _manualLocation = false;
+  String? _manualLabel;
+  String? _gpsLabel;
+  String? _profileLabel;
+  String? get _locationLabel {
+    if (_manualLocation && (_manualLabel ?? '').isNotEmpty) return _manualLabel;
+    if ((_gpsLabel ?? '').isNotEmpty) return _gpsLabel;
+    return _profileLabel;
+  }
+
   int _unreadNotifications = 0;
 
   // Store outlets directly, not grouped by vendor
@@ -81,20 +93,79 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _currentLat = widget.userLat;
     _currentLng = widget.userLng;
+    // Any screen that saves a new delivery location (picker, drawer, profile)
+    // pings this, so Home always follows it.
+    DeliveryLocationService.changes.addListener(_onDeliveryLocationChanged);
     _initialize();
   }
 
   @override
   void dispose() {
+    DeliveryLocationService.changes.removeListener(_onDeliveryLocationChanged);
     _positionStream?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
   Future<void> _initialize() async {
+    await _loadSavedLocation(fresh: false);
     await _checkAuthentication();
     await _fetchProducts(_currentLat, _currentLng);
-    _startLocationUpdates();
+    if (!_manualLocation) {
+      _startLocationUpdates();
+      _resolveGpsLabel(_currentLat, _currentLng);
+    }
+  }
+
+  /// Applies the delivery spot the customer saved. Returns true when the
+  /// coordinates used for the outlet search changed.
+  ///
+  /// [fresh] is false at start-up (a saved "follow GPS" spot may be stale, so
+  /// only a hand-picked spot is applied) and true right after the customer
+  /// confirms a location.
+  Future<bool> _loadSavedLocation({required bool fresh}) async {
+    final DeliveryLocation? saved = await DeliveryLocationService.load();
+    if (!mounted) return false;
+    final double oldLat = _currentLat;
+    final double oldLng = _currentLng;
+    setState(() {
+      if (saved != null && saved.isManual) {
+        _manualLocation = true;
+        _manualLabel = saved.label;
+        _currentLat = saved.lat;
+        _currentLng = saved.lng;
+      } else {
+        _manualLocation = false;
+        _manualLabel = null;
+        if (saved != null && fresh) {
+          _gpsLabel = saved.label;
+          _currentLat = saved.lat;
+          _currentLng = saved.lng;
+        }
+      }
+    });
+    return oldLat != _currentLat || oldLng != _currentLng;
+  }
+
+  Future<void> _onDeliveryLocationChanged() async {
+    final bool moved = await _loadSavedLocation(fresh: true);
+    if (!mounted) return;
+    if (_manualLocation) {
+      // They chose a spot: stop GPS drift from overriding it.
+      _positionStream?.cancel();
+      _positionStream = null;
+    } else if (_positionStream == null) {
+      _startLocationUpdates();
+    }
+    if (moved) _fetchProducts(_currentLat, _currentLng);
+  }
+
+  /// lat/lng -> readable "Deliver to" text for the GPS case.
+  Future<void> _resolveGpsLabel(double lat, double lng) async {
+    final ResolvedAddress? r = await DeliveryLocationService.reverseGeocode(lat, lng);
+    if (!mounted || _manualLocation || r == null) return;
+    final String label = r.label;
+    if (label.isNotEmpty) setState(() => _gpsLabel = label);
   }
 
   Future<void> _checkAuthentication() async {
@@ -147,7 +218,7 @@ class _HomePageState extends State<HomePage> {
               'User';
           _avatarUrl =
               AuthService.resolveMediaUrl(flat['avatar_url'] as String?);
-          _locationLabel = flat['address'] as String? ??
+          _profileLabel = flat['address'] as String? ??
               flat['location'] as String? ??
               flat['city'] as String?;
         });
@@ -229,6 +300,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _startLocationUpdates() {
+    if (_manualLocation) return; // the customer picked a spot; don't override it
+    _positionStream?.cancel();
     const LocationSettings locationSettings = LocationSettings(
       accuracy: LocationAccuracy.high,
       distanceFilter: 100,
@@ -238,10 +311,11 @@ class _HomePageState extends State<HomePage> {
       locationSettings: locationSettings,
     ).listen(
       (Position position) {
-        if (mounted) {
+        if (mounted && !_manualLocation) {
           _currentLat = position.latitude;
           _currentLng = position.longitude;
           _fetchProducts(_currentLat, _currentLng);
+          _resolveGpsLabel(_currentLat, _currentLng);
         }
       },
       onError: (Object error) {
@@ -507,9 +581,10 @@ class _HomePageState extends State<HomePage> {
                 Navigator.pushNamed(context, Routes.notifications)
                     .then((_) => _fetchUnreadCount());
               },
+              // The picker saves the chosen spot itself; _onDeliveryLocationChanged
+              // (listening to DeliveryLocationService.changes) updates this page.
               onLocationTap: () {
-                Navigator.pushNamed(context, Routes.changeLocation)
-                    .then((_) => _fetchUserProfile());
+                Navigator.pushNamed(context, Routes.changeLocation);
               },
             ),
           ),

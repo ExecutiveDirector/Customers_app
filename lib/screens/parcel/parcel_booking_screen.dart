@@ -118,7 +118,9 @@ class _ParcelBookingScreenState extends State<ParcelBookingScreen> {
   Future<void> _pick({required bool pickup}) async {
     final dynamic result = await Navigator.push<dynamic>(
       context,
-      MaterialPageRoute<dynamic>(builder: (_) => const ChangeLocationScreen()),
+      MaterialPageRoute<dynamic>(
+        builder: (_) => const ChangeLocationScreen(saveAsDeliveryLocation: false),
+      ),
     );
     if (result is! Map || result['location'] is! LatLng) return;
     final LatLng p = result['location'] as LatLng;
