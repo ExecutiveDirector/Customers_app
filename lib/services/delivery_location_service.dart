@@ -3,8 +3,7 @@
 // One place for everything about "where am I delivering to":
 //   * the customer's chosen delivery spot (saved on the device)
 //   * reverse geocoding (lat/lng -> readable address)
-//   * place search / suggestions, with a fallback provider so search keeps
-//     working if the primary one is down, rate-limited or blocked
+//   * place search / suggestions (OpenStreetMap Nominatim, no API key)
 //   * a short "recent places" list for suggestions
 //
 // Both the Home header and the location picker read/write through here, so
@@ -113,13 +112,6 @@ class PlaceSuggestion {
 class DeliveryLocationService {
   DeliveryLocationService._();
 
-  /// Free Geoapify key (OpenStreetMap data). Override with
-  /// --dart-define=GEOAPIFY_KEY=... ; for heavy traffic move it behind the backend.
-  static const String geoapifyKey = String.fromEnvironment(
-    'GEOAPIFY_KEY',
-    defaultValue: '46d6b25bcfb743a290349dbe55f79528',
-  );
-
   static const String _userAgent = 'AquaGas-Customer/1.0 (com.Aquagas.customer)';
   static const String _kLocation = 'delivery_location_v1';
   static const String _kRecents = 'recent_places_v1';
@@ -193,49 +185,15 @@ class DeliveryLocationService {
   }
 
   // ── reverse geocoding ────────────────────────────────────────────────────
-  /// lat/lng -> address. Tries Geoapify, then OpenStreetMap Nominatim.
-  /// Returns null only if both fail, so callers can fall back to coordinates.
+  /// lat/lng -> address using OpenStreetMap Nominatim.
+  /// Returns null on failure so callers can fall back to coordinates.
   static Future<ResolvedAddress?> reverseGeocode(double lat, double lng) async {
-    try {
-      final ResolvedAddress? r = await _geoapifyReverse(lat, lng);
-      if (r != null) return r;
-    } catch (e) {
-      debugPrint('Geoapify reverse failed: $e');
-    }
     try {
       return await _nominatimReverse(lat, lng);
     } catch (e) {
       debugPrint('Nominatim reverse failed: $e');
       return null;
     }
-  }
-
-  static Future<ResolvedAddress?> _geoapifyReverse(double lat, double lng) async {
-    final Uri url = Uri.https('api.geoapify.com', '/v1/geocode/reverse', <String, String>{
-      'lat': '$lat',
-      'lon': '$lng',
-      'lang': 'en',
-      'apiKey': geoapifyKey,
-    });
-    final http.Response res = await http.get(url).timeout(_timeout);
-    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
-    final Map<String, dynamic> data = json.decode(res.body) as Map<String, dynamic>;
-    final List<dynamic> feats = (data['features'] as List<dynamic>?) ?? <dynamic>[];
-    if (feats.isEmpty) return null;
-    final Map<String, dynamic> props =
-        (feats.first as Map<String, dynamic>)['properties'] as Map<String, dynamic>;
-    final String address = _firstNonEmpty(<Object?>[
-      props['address_line1'],
-      props['street'],
-      props['formatted'],
-    ]);
-    final String detailed = _join(<Object?>[
-      props['suburb'],
-      props['city'],
-      props['state'],
-    ]);
-    if (address.isEmpty && detailed.isEmpty) return null;
-    return ResolvedAddress(address.isEmpty ? 'Dropped pin' : address, detailed);
   }
 
   static Future<ResolvedAddress?> _nominatimReverse(double lat, double lng) async {
@@ -270,65 +228,15 @@ class DeliveryLocationService {
   }
 
   // ── place search ─────────────────────────────────────────────────────────
-  /// Suggestions for what the customer typed. Tries Geoapify, then Nominatim.
-  /// Returns an empty list when nothing matches; THROWS only if every
-  /// provider failed (so the UI can show "check your connection").
+  /// Suggestions for what the customer typed (OpenStreetMap Nominatim).
+  /// Returns an empty list when nothing matches; THROWS if the request fails
+  /// (so the UI can show "check your connection").
   static Future<List<PlaceSuggestion>> searchPlaces(
     String query, {
     double? biasLat,
     double? biasLng,
-  }) async {
-    Object? firstError;
-    try {
-      final List<PlaceSuggestion> r = await _geoapifySearch(query, biasLat, biasLng);
-      if (r.isNotEmpty) return r;
-    } catch (e) {
-      firstError = e;
-      debugPrint('Geoapify search failed: $e');
-    }
-    try {
-      return await _nominatimSearch(query, biasLat, biasLng);
-    } catch (e) {
-      debugPrint('Nominatim search failed: $e');
-      // Geoapify answered fine (just no matches) -> not an error for the user.
-      if (firstError == null) return <PlaceSuggestion>[];
-      rethrow;
-    }
-  }
-
-  static Future<List<PlaceSuggestion>> _geoapifySearch(
-      String q, double? biasLat, double? biasLng) async {
-    final Map<String, String> params = <String, String>{
-      'text': q,
-      'filter': 'countrycode:ke',
-      'limit': '8',
-      'lang': 'en',
-      'apiKey': geoapifyKey,
-    };
-    if (biasLat != null && biasLng != null) {
-      params['bias'] = 'proximity:$biasLng,$biasLat';
-    }
-    final Uri url = Uri.https('api.geoapify.com', '/v1/geocode/autocomplete', params);
-    final http.Response res = await http.get(url).timeout(_timeout);
-    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
-    final Map<String, dynamic> data = json.decode(res.body) as Map<String, dynamic>;
-    final List<PlaceSuggestion> out = <PlaceSuggestion>[];
-    for (final dynamic f in (data['features'] as List<dynamic>?) ?? <dynamic>[]) {
-      final Map<String, dynamic> p =
-          (f as Map<String, dynamic>)['properties'] as Map<String, dynamic>;
-      final num? lat = p['lat'] as num?;
-      final num? lon = p['lon'] as num?;
-      if (lat == null || lon == null) continue;
-      final String title = _firstNonEmpty(<Object?>[p['address_line1'], p['name'], p['formatted']]);
-      if (title.isEmpty) continue;
-      out.add(PlaceSuggestion(
-        title: title,
-        subtitle: (p['address_line2'] ?? '').toString(),
-        lat: lat.toDouble(),
-        lng: lon.toDouble(),
-      ));
-    }
-    return out;
+  }) {
+    return _nominatimSearch(query, biasLat, biasLng);
   }
 
   static Future<List<PlaceSuggestion>> _nominatimSearch(

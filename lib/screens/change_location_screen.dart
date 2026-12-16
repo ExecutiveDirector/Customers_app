@@ -1,7 +1,7 @@
 // lib/screens/change_location_screen.dart
 //
-// Pick a delivery location on an OpenStreetMap-based map (flutter_map) - no
-// Google Maps key needed. Uber/Bolt-style: the pin stays in the centre of the
+// Pick a delivery location on an OpenStreetMap map (flutter_map) with OSM Nominatim
+// search - no API key needed. Uber/Bolt-style: the pin stays in the centre of the
 // screen and you move the map under it (or tap a spot, or search an address).
 //
 // What it does for the customer:
@@ -45,10 +45,8 @@ class ChangeLocationScreen extends StatefulWidget {
 }
 
 class _ChangeLocationScreenState extends State<ChangeLocationScreen> with WidgetsBindingObserver {
-  // Map tiles: Geoapify (OpenStreetMap data), falling back to the public OSM server.
-  static const String _tileUrl =
-      'https://maps.geoapify.com/v1/tile/osm-bright/{z}/{x}/{y}.png?apiKey=${DeliveryLocationService.geoapifyKey}';
-  static const String _tileFallbackUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  // Map tiles: the public OpenStreetMap server (no API key).
+  static const String _tileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
   static const String _userAgentPackage = 'com.Aquagas.customer';
 
   // Nairobi CBD - only used if we have nothing better, so the person can still pick a spot.
@@ -283,7 +281,7 @@ class _ChangeLocationScreenState extends State<ChangeLocationScreen> with Widget
   void _onSearchChanged(String text) {
     _searchDebounce?.cancel();
     final String q = text.trim();
-    if (q.length < 2) {
+    if (q.length < 3) {
       _searchSeq++; // drop any in-flight search
       setState(() {
         _results = <PlaceSuggestion>[];
@@ -298,7 +296,7 @@ class _ChangeLocationScreenState extends State<ChangeLocationScreen> with Widget
       _searchDone = false;
       _searchFailed = false;
     });
-    _searchDebounce = Timer(const Duration(milliseconds: 350), () => _search(q));
+    _searchDebounce = Timer(const Duration(milliseconds: 600), () => _search(q));
   }
 
   Future<void> _search(String q) async {
@@ -418,7 +416,6 @@ class _ChangeLocationScreenState extends State<ChangeLocationScreen> with Widget
                 children: <Widget>[
                   TileLayer(
                     urlTemplate: _tileUrl,
-                    fallbackUrl: _tileFallbackUrl,
                     userAgentPackageName: _userAgentPackage,
                     maxNativeZoom: 19,
                   ),
@@ -442,7 +439,6 @@ class _ChangeLocationScreenState extends State<ChangeLocationScreen> with Widget
                     alignment: AttributionAlignment.bottomLeft,
                     attributions: <SourceAttribution>[
                       TextSourceAttribution('OpenStreetMap contributors'),
-                      TextSourceAttribution('Geoapify'),
                     ],
                   ),
                 ],
@@ -486,7 +482,7 @@ class _ChangeLocationScreenState extends State<ChangeLocationScreen> with Widget
     );
   }
 
-  bool get _hasQuery => _searchCtrl.text.trim().length >= 2;
+  bool get _hasQuery => _searchCtrl.text.trim().length >= 3;
 
   // Only while the search box is active; tapping the map closes it.
   bool get _showDropdown => _searchFocus.hasFocus;
@@ -502,7 +498,7 @@ class _ChangeLocationScreenState extends State<ChangeLocationScreen> with Widget
         textInputAction: TextInputAction.search,
         onSubmitted: (String t) {
           _searchDebounce?.cancel();
-          if (t.trim().length >= 2) {
+          if (t.trim().length >= 3) {
             setState(() {
               _searching = true;
               _searchDone = false;
