@@ -63,6 +63,9 @@ class _ChangeLocationScreenState extends State<ChangeLocationScreen> {
   int _searchSeq = 0;
   List<_Place> _results = <_Place>[];
   bool _searching = false;
+  String? _searchError; // shown under the search box when every provider failed
+  int _tileErrors = 0;
+  bool _tilesFailing = false;
 
   @override
   void initState() {
@@ -168,12 +171,46 @@ class _ChangeLocationScreenState extends State<ChangeLocationScreen> {
     } catch (e) {
       debugPrint('Reverse geocode failed: $e');
       if (!mounted || seq != _geocodeSeq) return;
+      final _Place? alt = await _reversePhoton(p);
+      if (!mounted || seq != _geocodeSeq) return;
+      if (alt != null) {
+        setState(() {
+          _address = alt.title;
+          _detailedAddress = alt.subtitle;
+          _resolving = false;
+        });
+        return;
+      }
       // The coordinates are still valid; don't block the booking on a failed lookup.
       setState(() {
         _address = 'Dropped pin';
         _detailedAddress = '${p.latitude.toStringAsFixed(5)}, ${p.longitude.toStringAsFixed(5)}';
         _resolving = false;
       });
+    }
+  }
+
+  Future<_Place?> _reversePhoton(ll.LatLng p) async {
+    try {
+      final Uri url = Uri.https('photon.komoot.io', '/reverse', <String, String>{
+        'lat': '${p.latitude}',
+        'lon': '${p.longitude}',
+        'lang': 'en',
+      });
+      final http.Response res = await http.get(url).timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) return null;
+      final List<dynamic> feats = ((json.decode(res.body) as Map<String, dynamic>)['features'] as List<dynamic>?) ?? <dynamic>[];
+      if (feats.isEmpty) return null;
+      final Map<String, dynamic> props = ((feats.first as Map<String, dynamic>)['properties'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+      final String title = (props['street'] ?? props['name'] ?? '').toString();
+      final String sub = <String>[
+        for (final String k in <String>['district', 'city', 'state'])
+          if (props[k] is String && (props[k] as String).isNotEmpty) props[k] as String,
+      ].join(', ');
+      if (title.isEmpty && sub.isEmpty) return null;
+      return _Place(title: title.isEmpty ? sub : title, subtitle: title.isEmpty ? '' : sub, point: p);
+    } catch (_) {
+      return null;
     }
   }
 
@@ -185,49 +222,105 @@ class _ChangeLocationScreenState extends State<ChangeLocationScreen> {
       setState(() {
         _results = <_Place>[];
         _searching = false;
+        _searchError = null;
       });
       return;
     }
-    setState(() => _searching = true);
+    setState(() {
+      _searching = true;
+      _searchError = null;
+    });
     _searchDebounce = Timer(const Duration(milliseconds: 400), () => _search(q));
   }
 
   Future<void> _search(String q) async {
     final int seq = ++_searchSeq;
+    final ll.LatLng bias = _center ?? _nairobi;
+    List<_Place>? out;
     try {
-      final ll.LatLng bias = _center ?? _nairobi;
-      final Uri url = Uri.https('api.geoapify.com', '/v1/geocode/autocomplete', <String, String>{
-        'text': q,
-        'filter': 'countrycode:ke',
-        'bias': 'proximity:${bias.longitude},${bias.latitude}',
-        'limit': '6',
-        'apiKey': _geoapifyApiKey,
-      });
-      final http.Response res = await http.get(url).timeout(const Duration(seconds: 10));
-      if (!mounted || seq != _searchSeq) return;
-      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
-      final Map<String, dynamic> data = json.decode(res.body) as Map<String, dynamic>;
-      final List<_Place> out = <_Place>[];
-      for (final dynamic f in (data['features'] as List<dynamic>?) ?? <dynamic>[]) {
-        final Map<String, dynamic> p = (f as Map<String, dynamic>)['properties'] as Map<String, dynamic>;
-        final num? lat = p['lat'] as num?;
-        final num? lon = p['lon'] as num?;
-        if (lat == null || lon == null) continue;
-        out.add(_Place(
-          title: (p['address_line1'] ?? p['name'] ?? p['formatted'] ?? '').toString(),
-          subtitle: (p['address_line2'] ?? '').toString(),
-          point: ll.LatLng(lat.toDouble(), lon.toDouble()),
-        ));
-      }
-      setState(() {
-        _results = out;
-        _searching = false;
-      });
+      out = await _searchGeoapify(q, bias);
     } catch (e) {
-      debugPrint('Search failed: $e');
-      if (!mounted || seq != _searchSeq) return;
-      setState(() => _searching = false);
+      debugPrint('Geoapify search failed: $e');
     }
+    if (out == null || out.isEmpty) {
+      // Second free provider (OpenStreetMap data, no key) in case the first is blocked/limited.
+      try {
+        out = await _searchPhoton(q, bias);
+      } catch (e) {
+        debugPrint('Photon search failed: $e');
+      }
+    }
+    if (!mounted || seq != _searchSeq) return;
+    setState(() {
+      _searching = false;
+      if (out == null) {
+        _results = <_Place>[];
+        _searchError = "Can't reach the search service. Check your internet and try again.";
+      } else {
+        _results = out;
+        _searchError = out.isEmpty ? 'No places found for "$q"' : null;
+      }
+    });
+  }
+
+  Future<List<_Place>> _searchGeoapify(String q, ll.LatLng bias) async {
+    final Uri url = Uri.https('api.geoapify.com', '/v1/geocode/autocomplete', <String, String>{
+      'text': q,
+      'filter': 'countrycode:ke',
+      'bias': 'proximity:${bias.longitude},${bias.latitude}',
+      'limit': '6',
+      'apiKey': _geoapifyApiKey,
+    });
+    final http.Response res = await http.get(url).timeout(const Duration(seconds: 8));
+    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+    final Map<String, dynamic> data = json.decode(res.body) as Map<String, dynamic>;
+    final List<_Place> out = <_Place>[];
+    for (final dynamic f in (data['features'] as List<dynamic>?) ?? <dynamic>[]) {
+      final Map<String, dynamic> p = (f as Map<String, dynamic>)['properties'] as Map<String, dynamic>;
+      final num? lat = p['lat'] as num?;
+      final num? lon = p['lon'] as num?;
+      if (lat == null || lon == null) continue;
+      out.add(_Place(
+        title: (p['address_line1'] ?? p['name'] ?? p['formatted'] ?? '').toString(),
+        subtitle: (p['address_line2'] ?? '').toString(),
+        point: ll.LatLng(lat.toDouble(), lon.toDouble()),
+      ));
+    }
+    return out;
+  }
+
+  // Photon (photon.komoot.io): free OpenStreetMap geocoder, no API key.
+  Future<List<_Place>> _searchPhoton(String q, ll.LatLng bias) async {
+    final Uri url = Uri.https('photon.komoot.io', '/api/', <String, String>{
+      'q': q,
+      'lat': '${bias.latitude}',
+      'lon': '${bias.longitude}',
+      'limit': '8',
+      'lang': 'en',
+      'bbox': '33.9,-4.8,41.9,5.1', // Kenya
+    });
+    final http.Response res = await http.get(url).timeout(const Duration(seconds: 8));
+    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+    final Map<String, dynamic> data = json.decode(res.body) as Map<String, dynamic>;
+    final List<_Place> out = <_Place>[];
+    for (final dynamic f in (data['features'] as List<dynamic>?) ?? <dynamic>[]) {
+      final Map<String, dynamic> feat = f as Map<String, dynamic>;
+      final List<dynamic>? c = (feat['geometry'] as Map<String, dynamic>?)?['coordinates'] as List<dynamic>?;
+      if (c == null || c.length < 2) continue;
+      final Map<String, dynamic> p = (feat['properties'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+      final String name = (p['name'] ?? p['street'] ?? '').toString();
+      final String sub = <String>[
+        for (final String k in <String>['street', 'district', 'city', 'state'])
+          if (p[k] is String && (p[k] as String).isNotEmpty && p[k] != name) p[k] as String,
+      ].join(', ');
+      if (name.isEmpty && sub.isEmpty) continue;
+      out.add(_Place(
+        title: name.isEmpty ? sub : name,
+        subtitle: name.isEmpty ? '' : sub,
+        point: ll.LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()),
+      ));
+    }
+    return out;
   }
 
   void _pickResult(_Place p) {
@@ -293,6 +386,12 @@ class _ChangeLocationScreenState extends State<ChangeLocationScreen> {
                     fallbackUrl: _tileFallbackUrl,
                     userAgentPackageName: _userAgentPackage,
                     maxNativeZoom: 19,
+                    errorTileCallback: (TileImage tile, Object error, StackTrace? st) {
+                      // Handled here so a dropped tile download is never treated as a crash.
+                      if (++_tileErrors >= 4 && !_tilesFailing && mounted) {
+                        setState(() => _tilesFailing = true);
+                      }
+                    },
                   ),
                   if (_gps != null)
                     MarkerLayer(markers: <Marker>[
@@ -365,6 +464,25 @@ class _ChangeLocationScreenState extends State<ChangeLocationScreen> {
                       ),
                     ),
                   ),
+                  if (_searchError != null && _results.isEmpty)
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(top: 6),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                      child: Text(_searchError!, style: TextStyle(color: Colors.grey[700], fontSize: 13)),
+                    ),
+                  if (_tilesFailing)
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(top: 6),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: Colors.orange.shade50, borderRadius: BorderRadius.circular(12)),
+                      child: const Text(
+                        'Map is loading slowly - check your internet. You can still search an address or move the pin.',
+                        style: TextStyle(fontSize: 12.5),
+                      ),
+                    ),
                   if (_results.isNotEmpty)
                     Container(
                       margin: const EdgeInsets.only(top: 6),

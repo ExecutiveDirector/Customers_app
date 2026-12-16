@@ -12,6 +12,7 @@
 import 'package:flutter/material.dart';
 import 'package:aquagas/app.dart';
 import 'package:aquagas/services/auth_service.dart';
+import 'package:aquagas/services/saved_location_service.dart';
 import 'package:aquagas/services/push_notification_manager.dart';
 import 'package:aquagas/services/order_service.dart';
 import 'package:aquagas/src/ui/premium_settings_page.dart';
@@ -316,7 +317,11 @@ class _AppDrawerState extends State<AppDrawer> {
                 _NavItem(
                   icon: Icons.location_on_rounded,
                   title: 'Change Location',
-                  onTap: () => _navigate(Routes.changeLocation),
+                  onTap: () {
+                    final NavigatorState nav = Navigator.of(context);
+                    nav.pop(); // close the drawer
+                    SavedLocationService.pickAndSave(nav.context);
+                  },
                 ),
                 const SizedBox(height: 4),
                 const _SectionLabel('Account'),

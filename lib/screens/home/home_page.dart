@@ -36,6 +36,7 @@ import 'package:aquagas/screens/home/widgets/quick_actions.dart';
 import 'package:aquagas/screens/home/widgets/featured_products.dart';
 import 'package:aquagas/services/product_service.dart';
 import 'package:aquagas/services/auth_service.dart';
+import 'package:aquagas/services/saved_location_service.dart';
 import 'package:aquagas/services/notification_service.dart';
 import 'package:aquagas/services/push_notification_manager.dart';
 import 'package:aquagas/screens/models/filter_option.dart';
@@ -81,11 +82,43 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _currentLat = widget.userLat;
     _currentLng = widget.userLng;
+    _loadSavedLocation();
+    SavedLocationService.notifier.addListener(_onSavedLocationChanged);
     _initialize();
+  }
+
+  void _onSavedLocationChanged() {
+    final SavedLocation? s = SavedLocationService.notifier.value;
+    if (!mounted || s == null) return;
+    setState(() {
+      _savedLocation = s;
+      _locationLabel = s.label;
+    });
+  }
+
+  SavedLocation? _savedLocation;
+
+  Future<void> _loadSavedLocation() async {
+    final SavedLocation? s = await SavedLocationService.load();
+    if (!mounted || s == null) return;
+    setState(() {
+      _savedLocation = s;
+      _locationLabel = s.label;
+    });
+  }
+
+  Future<void> _chooseLocation() async {
+    final SavedLocation? s = await SavedLocationService.pickAndSave(context);
+    if (!mounted || s == null) return;
+    setState(() {
+      _savedLocation = s;
+      _locationLabel = s.label;
+    });
   }
 
   @override
   void dispose() {
+    SavedLocationService.notifier.removeListener(_onSavedLocationChanged);
     _positionStream?.cancel();
     _searchController.dispose();
     super.dispose();
@@ -147,7 +180,9 @@ class _HomePageState extends State<HomePage> {
               'User';
           _avatarUrl =
               AuthService.resolveMediaUrl(flat['avatar_url'] as String?);
-          _locationLabel = flat['address'] as String? ??
+          // The location the customer picked on this device wins over profile fields.
+          _locationLabel = _savedLocation?.label ??
+              flat['address'] as String? ??
               flat['location'] as String? ??
               flat['city'] as String?;
         });
@@ -507,10 +542,7 @@ class _HomePageState extends State<HomePage> {
                 Navigator.pushNamed(context, Routes.notifications)
                     .then((_) => _fetchUnreadCount());
               },
-              onLocationTap: () {
-                Navigator.pushNamed(context, Routes.changeLocation)
-                    .then((_) => _fetchUserProfile());
-              },
+              onLocationTap: _chooseLocation,
             ),
           ),
           Expanded(child: _buildBody()),
