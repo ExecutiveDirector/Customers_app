@@ -1,876 +1,475 @@
-// import 'package:flutter/material.dart';
-// import 'package:google_maps_flutter/google_maps_flutter.dart';
-// import 'package:geolocator/geolocator.dart';
-// import 'package:geocoding/geocoding.dart';
-
-// class ChangeLocationScreen extends StatefulWidget {
-//   const ChangeLocationScreen({super.key});
-
-//   @override
-//   _ChangeLocationScreenState createState() => _ChangeLocationScreenState();
-// }
-
-// class _ChangeLocationScreenState extends State<ChangeLocationScreen> {
-//   LatLng? _selectedLocation;
-//   GoogleMapController? _mapController;
-//   String _address = '';
-//   String _detailedAddress = '';
-//   MapType _mapType = MapType.normal;
-//   bool _isLoading = false;
-
-//   @override
-//   void initState() {
-//     super.initState();
-//     _getCurrentLocation();
-//   }
-
-//   Future<void> _getCurrentLocation() async {
-//     setState(() => _isLoading = true);
-//     try {
-//       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-//       if (!serviceEnabled) {
-//         if (mounted) {
-//           _showSnackBar('Please enable location services', Icons.location_off);
-//         }
-//         setState(() => _isLoading = false);
-//         return;
-//       }
-
-//       LocationPermission permission = await Geolocator.checkPermission();
-//       if (permission == LocationPermission.denied) {
-//         permission = await Geolocator.requestPermission();
-//         if (permission == LocationPermission.denied) {
-//           if (mounted) {
-//             _showSnackBar('Location permission denied', Icons.error_outline);
-//           }
-//           setState(() => _isLoading = false);
-//           return;
-//         }
-//       }
-
-//       if (permission == LocationPermission.deniedForever) {
-//         if (mounted) {
-//           _showSnackBar(
-//               'Location permission permanently denied. Please enable in settings.',
-//               Icons.warning);
-//         }
-//         setState(() => _isLoading = false);
-//         return;
-//       }
-
-//       Position position = await Geolocator.getCurrentPosition(
-//         desiredAccuracy: LocationAccuracy.high,
-//       );
-//       if (mounted) {
-//         setState(() {
-//           _selectedLocation = LatLng(position.latitude, position.longitude);
-//           _isLoading = false;
-//         });
-//         _updateAddress(_selectedLocation!);
-//       }
-//     } catch (e) {
-//       if (mounted) {
-//         _showSnackBar('Error getting location: $e', Icons.error);
-//         setState(() => _isLoading = false);
-//       }
-//     }
-//   }
-
-//   Future<void> _updateAddress(LatLng position) async {
-//     try {
-//       List<Placemark> placemarks = await placemarkFromCoordinates(
-//         position.latitude,
-//         position.longitude,
-//       );
-//       if (placemarks.isNotEmpty) {
-//         final place = placemarks[0];
-//         if (mounted) {
-//           setState(() {
-//             _address = '${place.street ?? 'Unknown Street'}';
-//             _detailedAddress =
-//                 '${place.subLocality ?? ''}, ${place.locality ?? ''}, ${place.administrativeArea ?? ''}'
-//                     .replaceAll(RegExp(r'^,\s*|,\s*,'), '');
-//           });
-//         }
-//       }
-//     } catch (e) {
-//       debugPrint('Error getting address: $e');
-//       if (mounted) {
-//         setState(() {
-//           _address = 'Unable to load address';
-//           _detailedAddress = '';
-//         });
-//       }
-//     }
-//   }
-
-//   void _onMapTapped(LatLng position) {
-//     setState(() {
-//       _selectedLocation = position;
-//     });
-//     _updateAddress(position);
-//     _mapController?.animateCamera(
-//       CameraUpdate.newCameraPosition(
-//         CameraPosition(target: position, zoom: 16),
-//       ),
-//     );
-//   }
-
-//   void _saveLocation() {
-//     if (_selectedLocation != null) {
-//       Navigator.pop(context, <String, dynamic>{
-//         'location': _selectedLocation,
-//         'address': _address,
-//         'detailedAddress': _detailedAddress,
-//       });
-//     }
-//   }
-
-//   void _showSnackBar(String message, IconData icon) {
-//     ScaffoldMessenger.of(context).showSnackBar(
-//       SnackBar(
-//         content: Row(
-//           children: [
-//             Icon(icon, color: Colors.white),
-//             const SizedBox(width: 12),
-//             Expanded(child: Text(message)),
-//           ],
-//         ),
-//         behavior: SnackBarBehavior.floating,
-//         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-//       ),
-//     );
-//   }
-
-//   @override
-//   void dispose() {
-//     _mapController?.dispose();
-//     super.dispose();
-//   }
-
-//   @override
-//   Widget build(BuildContext context) {
-//     return Scaffold(
-//       extendBodyBehindAppBar: true,
-//       appBar: AppBar(
-//         title: const Text('Select Delivery Location'),
-//         backgroundColor: Colors.white.withOpacity(0.95),
-//         elevation: 0,
-//         foregroundColor: Colors.black87,
-//         actions: [
-//           PopupMenuButton<MapType>(
-//             icon: const Icon(Icons.layers_outlined),
-//             tooltip: 'Map Type',
-//             onSelected: (MapType value) {
-//               setState(() => _mapType = value);
-//             },
-//             itemBuilder: (context) => [
-//               const PopupMenuItem(
-//                 value: MapType.normal,
-//                 child: Row(
-//                   children: [
-//                     Icon(Icons.map_outlined, size: 20),
-//                     SizedBox(width: 12),
-//                     Text('Normal'),
-//                   ],
-//                 ),
-//               ),
-//               const PopupMenuItem(
-//                 value: MapType.satellite,
-//                 child: Row(
-//                   children: [
-//                     Icon(Icons.satellite_alt, size: 20),
-//                     SizedBox(width: 12),
-//                     Text('Satellite'),
-//                   ],
-//                 ),
-//               ),
-//               const PopupMenuItem(
-//                 value: MapType.hybrid,
-//                 child: Row(
-//                   children: [
-//                     Icon(Icons.terrain, size: 20),
-//                     SizedBox(width: 12),
-//                     Text('Hybrid'),
-//                   ],
-//                 ),
-//               ),
-//             ],
-//           ),
-//         ],
-//       ),
-//       body: _isLoading
-//           ? Center(
-//               child: Column(
-//                 mainAxisAlignment: MainAxisAlignment.center,
-//                 children: [
-//                   const CircularProgressIndicator(),
-//                   const SizedBox(height: 16),
-//                   Text(
-//                     'Getting your location...',
-//                     style: Theme.of(context).textTheme.bodyLarge,
-//                   ),
-//                 ],
-//               ),
-//             )
-//           : _selectedLocation == null
-//               ? Center(
-//                   child: Column(
-//                     mainAxisAlignment: MainAxisAlignment.center,
-//                     children: [
-//                       Icon(Icons.location_off,
-//                           size: 64, color: Colors.grey[400]),
-//                       const SizedBox(height: 16),
-//                       Text(
-//                         'Location not available',
-//                         style: Theme.of(context).textTheme.titleLarge,
-//                       ),
-//                       const SizedBox(height: 8),
-//                       ElevatedButton.icon(
-//                         onPressed: _getCurrentLocation,
-//                         icon: const Icon(Icons.refresh),
-//                         label: const Text('Retry'),
-//                       ),
-//                     ],
-//                   ),
-//                 )
-//               : Stack(
-//                   children: [
-//                     GoogleMap(
-//                       mapType: _mapType,
-//                       onMapCreated: (GoogleMapController controller) {
-//                         _mapController = controller;
-//                         _updateAddress(_selectedLocation!);
-//                       },
-//                       onTap: _onMapTapped,
-//                       initialCameraPosition: CameraPosition(
-//                         target: _selectedLocation!,
-//                         zoom: 15,
-//                       ),
-//                       markers: {
-//                         Marker(
-//                           markerId: const MarkerId('selected'),
-//                           position: _selectedLocation!,
-//                           draggable: true,
-//                           onDragEnd: _onMapTapped,
-//                           icon: BitmapDescriptor.defaultMarkerWithHue(
-//                             BitmapDescriptor.hueRed,
-//                           ),
-//                         ),
-//                       },
-//                       myLocationEnabled: true,
-//                       myLocationButtonEnabled: true,
-//                       zoomControlsEnabled: false,
-//                       compassEnabled: true,
-//                       mapToolbarEnabled: false,
-//                     ),
-//                     // Location info card
-//                     Positioned(
-//                       left: 16,
-//                       right: 16,
-//                       bottom: 16,
-//                       child: Material(
-//                         elevation: 8,
-//                         borderRadius: BorderRadius.circular(16),
-//                         child: Container(
-//                           padding: const EdgeInsets.all(20),
-//                           decoration: BoxDecoration(
-//                             color: Colors.white,
-//                             borderRadius: BorderRadius.circular(16),
-//                           ),
-//                           child: Column(
-//                             mainAxisSize: MainAxisSize.min,
-//                             crossAxisAlignment: CrossAxisAlignment.start,
-//                             children: [
-//                               Row(
-//                                 children: [
-//                                   Container(
-//                                     padding: const EdgeInsets.all(8),
-//                                     decoration: BoxDecoration(
-//                                       color: Colors.red.shade50,
-//                                       borderRadius: BorderRadius.circular(8),
-//                                     ),
-//                                     child: Icon(
-//                                       Icons.location_on,
-//                                       color: Colors.red.shade400,
-//                                       size: 24,
-//                                     ),
-//                                   ),
-//                                   const SizedBox(width: 12),
-//                                   Expanded(
-//                                     child: Column(
-//                                       crossAxisAlignment:
-//                                           CrossAxisAlignment.start,
-//                                       children: [
-//                                         Text(
-//                                           'Delivery Location',
-//                                           style: TextStyle(
-//                                             fontSize: 12,
-//                                             color: Colors.grey[600],
-//                                             fontWeight: FontWeight.w500,
-//                                           ),
-//                                         ),
-//                                         const SizedBox(height: 2),
-//                                         Text(
-//                                           _address.isEmpty
-//                                               ? 'Loading address...'
-//                                               : _address,
-//                                           style: const TextStyle(
-//                                             fontSize: 16,
-//                                             fontWeight: FontWeight.w600,
-//                                             color: Colors.black87,
-//                                           ),
-//                                           maxLines: 2,
-//                                           overflow: TextOverflow.ellipsis,
-//                                         ),
-//                                         if (_detailedAddress.isNotEmpty) ...[
-//                                           const SizedBox(height: 2),
-//                                           Text(
-//                                             _detailedAddress,
-//                                             style: TextStyle(
-//                                               fontSize: 13,
-//                                               color: Colors.grey[600],
-//                                             ),
-//                                             maxLines: 1,
-//                                             overflow: TextOverflow.ellipsis,
-//                                           ),
-//                                         ],
-//                                       ],
-//                                     ),
-//                                   ),
-//                                 ],
-//                               ),
-//                               const SizedBox(height: 16),
-//                               SizedBox(
-//                                 width: double.infinity,
-//                                 height: 50,
-//                                 child: ElevatedButton(
-//                                   onPressed: _selectedLocation != null
-//                                       ? _saveLocation
-//                                       : null,
-//                                   style: ElevatedButton.styleFrom(
-//                                     backgroundColor: Colors.red.shade400,
-//                                     foregroundColor: Colors.white,
-//                                     elevation: 0,
-//                                     shape: RoundedRectangleBorder(
-//                                       borderRadius: BorderRadius.circular(12),
-//                                     ),
-//                                   ),
-//                                   child: const Row(
-//                                     mainAxisAlignment: MainAxisAlignment.center,
-//                                     children: [
-//                                       Icon(Icons.check_circle_outline,
-//                                           size: 20),
-//                                       SizedBox(width: 8),
-//                                       Text(
-//                                         'Confirm Location',
-//                                         style: TextStyle(
-//                                           fontSize: 16,
-//                                           fontWeight: FontWeight.w600,
-//                                         ),
-//                                       ),
-//                                     ],
-//                                   ),
-//                                 ),
-//                               ),
-//                             ],
-//                           ),
-//                         ),
-//                       ),
-//                     ),
-//                     // Instruction hint
-//                     Positioned(
-//                       top: kToolbarHeight + 60,
-//                       left: 16,
-//                       right: 16,
-//                       child: Material(
-//                         elevation: 4,
-//                         borderRadius: BorderRadius.circular(12),
-//                         child: Container(
-//                           padding: const EdgeInsets.symmetric(
-//                               horizontal: 16, vertical: 12),
-//                           decoration: BoxDecoration(
-//                             color: Colors.white,
-//                             borderRadius: BorderRadius.circular(12),
-//                           ),
-//                           child: Row(
-//                             children: [
-//                               Icon(Icons.info_outline,
-//                                   size: 20, color: Colors.blue[700]),
-//                               const SizedBox(width: 12),
-//                               Expanded(
-//                                 child: Text(
-//                                   'Tap on the map or drag the marker to select location',
-//                                   style: TextStyle(
-//                                     fontSize: 13,
-//                                     color: Colors.grey[800],
-//                                   ),
-//                                 ),
-//                               ),
-//                             ],
-//                           ),
-//                         ),
-//                       ),
-//                     ),
-//                   ],
-//                 ),
-//     );
-//   }
-// }
+// lib/screens/change_location_screen.dart
+//
+// Pick a location on an OpenStreetMap-based map (flutter_map) - no Google Maps
+// key needed. Uber/Bolt-style: the pin stays in the centre of the screen and you
+// move the map under it (or tap a spot, or search an address).
+//
+// Returns (unchanged contract, so every existing caller keeps working):
+//   Navigator.pop(context, {
+//     'location': LatLng (google_maps_flutter type),
+//     'address': String,
+//     'detailedAddress': String,
+//   })
+import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:http/http.dart' as http;
-import 'dart:convert';
+import 'package:latlong2/latlong.dart' as ll;
 
 class ChangeLocationScreen extends StatefulWidget {
   const ChangeLocationScreen({super.key});
 
   @override
-  _ChangeLocationScreenState createState() => _ChangeLocationScreenState();
+  State<ChangeLocationScreen> createState() => _ChangeLocationScreenState();
 }
 
 class _ChangeLocationScreenState extends State<ChangeLocationScreen> {
-  LatLng? _selectedLocation;
-  GoogleMapController? _mapController;
+  // Free Geoapify key (also used for address lookup + search). Free tier is plenty for
+  // an app this size; for heavy traffic move it behind your backend or into --dart-define.
+  static const String _geoapifyApiKey = String.fromEnvironment(
+    'GEOAPIFY_KEY',
+    defaultValue: '46d6b25bcfb743a290349dbe55f79528',
+  );
+
+  // Map tiles: Geoapify (OpenStreetMap data, key above), falling back to the public OSM server.
+  static const String _tileUrl =
+      'https://maps.geoapify.com/v1/tile/osm-bright/{z}/{x}/{y}.png?apiKey=$_geoapifyApiKey';
+  static const String _tileFallbackUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  static const String _userAgentPackage = 'com.Aquagas.customer';
+
+  // Nairobi CBD - used if GPS is off/denied so the person can still pick a spot.
+  static const ll.LatLng _nairobi = ll.LatLng(-1.2921, 36.8219);
+
+  final MapController _map = MapController();
+  final TextEditingController _searchCtrl = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
+
+  ll.LatLng? _center; // null until the first position is known
+  ll.LatLng? _gps; // where the phone says we are
+  bool _locating = true;
+  bool _mapReady = false;
+
   String _address = '';
   String _detailedAddress = '';
-  MapType _mapType = MapType.normal;
-  bool _isLoading = false;
+  bool _resolving = false;
 
-  // Add your Geoapify API key here
-  static const String _geoapifyApiKey = '46d6b25bcfb743a290349dbe55f79528';
+  Timer? _geocodeDebounce;
+  Timer? _searchDebounce;
+  int _geocodeSeq = 0;
+  int _searchSeq = 0;
+  List<_Place> _results = <_Place>[];
+  bool _searching = false;
 
   @override
   void initState() {
     super.initState();
-    _getCurrentLocation();
-  }
-
-  Future<void> _getCurrentLocation() async {
-    setState(() => _isLoading = true);
-    try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        if (mounted) {
-          _showSnackBar('Please enable location services', Icons.location_off);
-        }
-        setState(() => _isLoading = false);
-        return;
-      }
-
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied) {
-          if (mounted) {
-            _showSnackBar('Location permission denied', Icons.error_outline);
-          }
-          setState(() => _isLoading = false);
-          return;
-        }
-      }
-
-      if (permission == LocationPermission.deniedForever) {
-        if (mounted) {
-          _showSnackBar(
-              'Location permission permanently denied. Please enable in settings.',
-              Icons.warning);
-        }
-        setState(() => _isLoading = false);
-        return;
-      }
-
-      Position position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-        ),
-      );
-      if (mounted) {
-        setState(() {
-          _selectedLocation = LatLng(position.latitude, position.longitude);
-          _isLoading = false;
-        });
-        _updateAddress(_selectedLocation!);
-      }
-    } catch (e) {
-      if (mounted) {
-        _showSnackBar('Error getting location: $e', Icons.error);
-        setState(() => _isLoading = false);
-      }
-    }
-  }
-
-  Future<void> _updateAddress(LatLng position) async {
-    try {
-      // Geoapify Reverse Geocoding API
-      final url = Uri.parse(
-        'https://api.geoapify.com/v1/geocode/reverse?lat=${position.latitude}&lon=${position.longitude}&apiKey=$_geoapifyApiKey',
-      );
-
-      final response = await http.get(url);
-
-      if (response.statusCode == 200) {
-        final Map<String, dynamic> data =
-            json.decode(response.body) as Map<String, dynamic>;
-
-        if (data['features'] != null && (data['features'] as List).isNotEmpty) {
-          final Map<String, dynamic> properties = (data['features'] as List)[0]
-              ['properties'] as Map<String, dynamic>;
-
-          if (mounted) {
-            setState(() {
-              // Extract street address
-              _address = (properties['street'] as String?) ??
-                  (properties['address_line1'] as String?) ??
-                  (properties['formatted'] as String?) ??
-                  'Unknown Street';
-
-              // Build detailed address from available components
-              final List<String> addressParts = [];
-
-              if (properties['suburb'] != null) {
-                addressParts.add(properties['suburb'] as String);
-              }
-              if (properties['city'] != null) {
-                addressParts.add(properties['city'] as String);
-              }
-              if (properties['state'] != null) {
-                addressParts.add(properties['state'] as String);
-              }
-              if (properties['country'] != null) {
-                addressParts.add(properties['country'] as String);
-              }
-
-              _detailedAddress = addressParts.join(', ');
-            });
-          }
-        }
-      } else {
-        throw Exception('Failed to load address: ${response.statusCode}');
-      }
-    } catch (e) {
-      debugPrint('Error getting address: $e');
-      if (mounted) {
-        setState(() {
-          _address = 'Unable to load address';
-          _detailedAddress = '';
-        });
-      }
-    }
-  }
-
-  void _onMapTapped(LatLng position) {
-    setState(() {
-      _selectedLocation = position;
-    });
-    _updateAddress(position);
-    _mapController?.animateCamera(
-      CameraUpdate.newCameraPosition(
-        CameraPosition(target: position, zoom: 16),
-      ),
-    );
-  }
-
-  void _saveLocation() {
-    if (_selectedLocation != null) {
-      Navigator.pop(context, <String, dynamic>{
-        'location': _selectedLocation,
-        'address': _address,
-        'detailedAddress': _detailedAddress,
-      });
-    }
-  }
-
-  void _showSnackBar(String message, IconData icon) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Icon(icon, color: Colors.white),
-            const SizedBox(width: 12),
-            Expanded(child: Text(message)),
-          ],
-        ),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
+    _initLocation();
   }
 
   @override
   void dispose() {
-    _mapController?.dispose();
+    _geocodeDebounce?.cancel();
+    _searchDebounce?.cancel();
+    _searchCtrl.dispose();
+    _searchFocus.dispose();
+    _map.dispose();
     super.dispose();
   }
 
+  // ── location ──────────────────────────────────────────────────────────────
+  Future<void> _initLocation() async {
+    setState(() => _locating = true);
+    final ll.LatLng? gps = await _readGps(showErrors: false);
+    if (!mounted) return;
+    setState(() {
+      _gps = gps;
+      _center = gps ?? _nairobi;
+      _locating = false;
+    });
+    _reverseGeocode(_center!);
+  }
+
+  Future<ll.LatLng?> _readGps({required bool showErrors}) async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        if (showErrors) _snack('Turn on location services to use your current location');
+        return null;
+      }
+      LocationPermission p = await Geolocator.checkPermission();
+      if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
+      if (p == LocationPermission.denied || p == LocationPermission.deniedForever) {
+        if (showErrors) _snack('Location permission is off. Enable it in settings.');
+        return null;
+      }
+      final Position pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+      ).timeout(const Duration(seconds: 12));
+      return ll.LatLng(pos.latitude, pos.longitude);
+    } catch (e) {
+      if (showErrors) _snack('Could not get your location');
+      return null;
+    }
+  }
+
+  Future<void> _goToMyLocation() async {
+    final ll.LatLng? gps = await _readGps(showErrors: true);
+    if (gps == null || !mounted) return;
+    _gps = gps;
+    _map.move(gps, 17);
+  }
+
+  // ── address lookup (Geoapify, OpenStreetMap data) ─────────────────────────
+  void _onMapMoved(MapPosition pos, bool hasGesture) {
+    final ll.LatLng? c = pos.center;
+    if (c == null) return;
+    _center = c;
+    if (!hasGesture && !_mapReady) return;
+    _geocodeDebounce?.cancel();
+    setState(() => _resolving = true);
+    _geocodeDebounce = Timer(const Duration(milliseconds: 600), () => _reverseGeocode(c));
+  }
+
+  Future<void> _reverseGeocode(ll.LatLng p) async {
+    final int seq = ++_geocodeSeq;
+    try {
+      final Uri url = Uri.parse(
+        'https://api.geoapify.com/v1/geocode/reverse?lat=${p.latitude}&lon=${p.longitude}&apiKey=$_geoapifyApiKey',
+      );
+      final http.Response res = await http.get(url).timeout(const Duration(seconds: 10));
+      if (!mounted || seq != _geocodeSeq) return;
+      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+      final Map<String, dynamic> data = json.decode(res.body) as Map<String, dynamic>;
+      final List<dynamic> feats = (data['features'] as List<dynamic>?) ?? <dynamic>[];
+      if (feats.isEmpty) {
+        setState(() {
+          _address = 'Dropped pin';
+          _detailedAddress = '${p.latitude.toStringAsFixed(5)}, ${p.longitude.toStringAsFixed(5)}';
+          _resolving = false;
+        });
+        return;
+      }
+      final Map<String, dynamic> props = (feats.first as Map<String, dynamic>)['properties'] as Map<String, dynamic>;
+      final List<String> parts = <String>[
+        for (final String k in <String>['suburb', 'city', 'state', 'country'])
+          if (props[k] is String && (props[k] as String).isNotEmpty) props[k] as String,
+      ];
+      setState(() {
+        _address = (props['street'] as String?) ??
+            (props['address_line1'] as String?) ??
+            (props['formatted'] as String?) ??
+            'Dropped pin';
+        _detailedAddress = parts.join(', ');
+        _resolving = false;
+      });
+    } catch (e) {
+      debugPrint('Reverse geocode failed: $e');
+      if (!mounted || seq != _geocodeSeq) return;
+      // The coordinates are still valid; don't block the booking on a failed lookup.
+      setState(() {
+        _address = 'Dropped pin';
+        _detailedAddress = '${p.latitude.toStringAsFixed(5)}, ${p.longitude.toStringAsFixed(5)}';
+        _resolving = false;
+      });
+    }
+  }
+
+  // ── search ────────────────────────────────────────────────────────────────
+  void _onSearchChanged(String text) {
+    _searchDebounce?.cancel();
+    final String q = text.trim();
+    if (q.length < 3) {
+      setState(() {
+        _results = <_Place>[];
+        _searching = false;
+      });
+      return;
+    }
+    setState(() => _searching = true);
+    _searchDebounce = Timer(const Duration(milliseconds: 400), () => _search(q));
+  }
+
+  Future<void> _search(String q) async {
+    final int seq = ++_searchSeq;
+    try {
+      final ll.LatLng bias = _center ?? _nairobi;
+      final Uri url = Uri.https('api.geoapify.com', '/v1/geocode/autocomplete', <String, String>{
+        'text': q,
+        'filter': 'countrycode:ke',
+        'bias': 'proximity:${bias.longitude},${bias.latitude}',
+        'limit': '6',
+        'apiKey': _geoapifyApiKey,
+      });
+      final http.Response res = await http.get(url).timeout(const Duration(seconds: 10));
+      if (!mounted || seq != _searchSeq) return;
+      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+      final Map<String, dynamic> data = json.decode(res.body) as Map<String, dynamic>;
+      final List<_Place> out = <_Place>[];
+      for (final dynamic f in (data['features'] as List<dynamic>?) ?? <dynamic>[]) {
+        final Map<String, dynamic> p = (f as Map<String, dynamic>)['properties'] as Map<String, dynamic>;
+        final num? lat = p['lat'] as num?;
+        final num? lon = p['lon'] as num?;
+        if (lat == null || lon == null) continue;
+        out.add(_Place(
+          title: (p['address_line1'] ?? p['name'] ?? p['formatted'] ?? '').toString(),
+          subtitle: (p['address_line2'] ?? '').toString(),
+          point: ll.LatLng(lat.toDouble(), lon.toDouble()),
+        ));
+      }
+      setState(() {
+        _results = out;
+        _searching = false;
+      });
+    } catch (e) {
+      debugPrint('Search failed: $e');
+      if (!mounted || seq != _searchSeq) return;
+      setState(() => _searching = false);
+    }
+  }
+
+  void _pickResult(_Place p) {
+    _searchFocus.unfocus();
+    setState(() {
+      _results = <_Place>[];
+      _searchCtrl.text = p.title;
+    });
+    _map.move(p.point, 17);
+  }
+
+  // ── confirm ───────────────────────────────────────────────────────────────
+  void _confirm() {
+    final ll.LatLng? c = _center;
+    if (c == null) return;
+    Navigator.pop(context, <String, dynamic>{
+      'location': LatLng(c.latitude, c.longitude), // google_maps_flutter type, as before
+      'address': _address,
+      'detailedAddress': _detailedAddress,
+    });
+  }
+
+  void _snack(String m) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(m), behavior: SnackBarBehavior.floating));
+  }
+
+  // ── UI ────────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: const Text('Select Delivery Location'),
-        backgroundColor: Colors.white.withValues(alpha: 0.95),
-        elevation: 0,
+        title: const Text('Select Location'),
+        backgroundColor: Colors.white,
         foregroundColor: Colors.black87,
-        actions: [
-          PopupMenuButton<MapType>(
-            icon: const Icon(Icons.layers_outlined),
-            tooltip: 'Map Type',
-            onSelected: (MapType value) {
-              setState(() => _mapType = value);
-            },
-            itemBuilder: (context) => [
-              const PopupMenuItem(
-                value: MapType.normal,
-                child: Row(
-                  children: [
-                    Icon(Icons.map_outlined, size: 20),
-                    SizedBox(width: 12),
-                    Text('Normal'),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: MapType.satellite,
-                child: Row(
-                  children: [
-                    Icon(Icons.satellite_alt, size: 20),
-                    SizedBox(width: 12),
-                    Text('Satellite'),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: MapType.hybrid,
-                child: Row(
-                  children: [
-                    Icon(Icons.terrain, size: 20),
-                    SizedBox(width: 12),
-                    Text('Hybrid'),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ],
+        elevation: 0,
       ),
-      body: _isLoading
-          ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const CircularProgressIndicator(),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Getting your location...',
-                    style: Theme.of(context).textTheme.bodyLarge,
+      body: _locating || _center == null
+          ? const Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+                CircularProgressIndicator(),
+                SizedBox(height: 16),
+                Text('Getting your location...'),
+              ]),
+            )
+          : Stack(children: <Widget>[
+              FlutterMap(
+                mapController: _map,
+                options: MapOptions(
+                  initialCenter: _center!,
+                  initialZoom: 16,
+                  minZoom: 3,
+                  maxZoom: 19,
+                  onMapReady: () => _mapReady = true,
+                  onPositionChanged: _onMapMoved,
+                  onTap: (TapPosition _, ll.LatLng point) => _map.move(point, _map.camera.zoom),
+                ),
+                children: <Widget>[
+                  TileLayer(
+                    urlTemplate: _tileUrl,
+                    fallbackUrl: _tileFallbackUrl,
+                    userAgentPackageName: _userAgentPackage,
+                    maxNativeZoom: 19,
+                  ),
+                  if (_gps != null)
+                    MarkerLayer(markers: <Marker>[
+                      Marker(
+                        point: _gps!,
+                        width: 22,
+                        height: 22,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.blue,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 3),
+                            boxShadow: const <BoxShadow>[BoxShadow(blurRadius: 4, color: Colors.black26)],
+                          ),
+                        ),
+                      ),
+                    ]),
+                  const RichAttributionWidget(
+                    alignment: AttributionAlignment.bottomLeft,
+                    attributions: <SourceAttribution>[
+                      TextSourceAttribution('OpenStreetMap contributors'),
+                      TextSourceAttribution('Geoapify'),
+                    ],
                   ),
                 ],
               ),
-            )
-          : _selectedLocation == null
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.location_off,
-                          size: 64, color: Colors.grey[400]),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Location not available',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 8),
-                      ElevatedButton.icon(
-                        onPressed: _getCurrentLocation,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Retry'),
-                      ),
-                    ],
+              // Fixed centre pin: the tip of the pin sits exactly on the map centre.
+              IgnorePointer(
+                child: Center(
+                  child: Transform.translate(
+                    offset: const Offset(0, -24),
+                    child: Icon(Icons.location_on, size: 48, color: Colors.red.shade500),
                   ),
-                )
-              : Stack(
-                  children: [
-                    GoogleMap(
-                      mapType: _mapType,
-                      onMapCreated: (GoogleMapController controller) {
-                        _mapController = controller;
-                        _updateAddress(_selectedLocation!);
-                      },
-                      onTap: _onMapTapped,
-                      initialCameraPosition: CameraPosition(
-                        target: _selectedLocation!,
-                        zoom: 15,
-                      ),
-                      markers: {
-                        Marker(
-                          markerId: const MarkerId('selected'),
-                          position: _selectedLocation!,
-                          draggable: true,
-                          onDragEnd: _onMapTapped,
-                          icon: BitmapDescriptor.defaultMarkerWithHue(
-                            BitmapDescriptor.hueRed,
-                          ),
-                        ),
-                      },
-                      myLocationEnabled: true,
-                      myLocationButtonEnabled: true,
-                      zoomControlsEnabled: false,
-                      compassEnabled: true,
-                      mapToolbarEnabled: false,
-                    ),
-                    // Location info card
-                    Positioned(
-                      left: 16,
-                      right: 16,
-                      bottom: 16,
-                      child: Material(
-                        elevation: 8,
-                        borderRadius: BorderRadius.circular(16),
-                        child: Container(
-                          padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(8),
-                                    decoration: BoxDecoration(
-                                      color: Colors.red.shade50,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Icon(
-                                      Icons.location_on,
-                                      color: Colors.red.shade400,
-                                      size: 24,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Delivery Location',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: Colors.grey[600],
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          _address.isEmpty
-                                              ? 'Loading address...'
-                                              : _address,
-                                          style: const TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w600,
-                                            color: Colors.black87,
-                                          ),
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        if (_detailedAddress.isNotEmpty) ...[
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            _detailedAddress,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              color: Colors.grey[600],
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 16),
-                              SizedBox(
-                                width: double.infinity,
-                                height: 50,
-                                child: ElevatedButton(
-                                  onPressed: _selectedLocation != null
-                                      ? _saveLocation
-                                      : null,
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.red.shade400,
-                                    foregroundColor: Colors.white,
-                                    elevation: 0,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                  child: const Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(Icons.check_circle_outline,
-                                          size: 20),
-                                      SizedBox(width: 8),
-                                      Text(
-                                        'Confirm Location',
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    // Instruction hint
-                    Positioned(
-                      top: kToolbarHeight + 60,
-                      left: 16,
-                      right: 16,
-                      child: Material(
-                        elevation: 4,
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 12),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(Icons.info_outline,
-                                  size: 20, color: Colors.blue[700]),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  'Tap on the map or drag the marker to select location',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: Colors.grey[800],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
                 ),
+              ),
+              // Search box + results
+              Positioned(
+                top: 12,
+                left: 12,
+                right: 12,
+                child: Column(children: <Widget>[
+                  Material(
+                    elevation: 4,
+                    borderRadius: BorderRadius.circular(12),
+                    child: TextField(
+                      controller: _searchCtrl,
+                      focusNode: _searchFocus,
+                      onChanged: _onSearchChanged,
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: 'Search address or place',
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: _searching
+                            ? const Padding(
+                                padding: EdgeInsets.all(14),
+                                child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                              )
+                            : (_searchCtrl.text.isEmpty
+                                ? null
+                                : IconButton(
+                                    icon: const Icon(Icons.close),
+                                    onPressed: () {
+                                      _searchCtrl.clear();
+                                      _onSearchChanged('');
+                                    },
+                                  )),
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                      ),
+                    ),
+                  ),
+                  if (_results.isNotEmpty)
+                    Container(
+                      margin: const EdgeInsets.only(top: 6),
+                      constraints: const BoxConstraints(maxHeight: 260),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: const <BoxShadow>[BoxShadow(blurRadius: 6, color: Colors.black26)],
+                      ),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        padding: EdgeInsets.zero,
+                        itemCount: _results.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (BuildContext c, int i) {
+                          final _Place p = _results[i];
+                          return ListTile(
+                            dense: true,
+                            leading: const Icon(Icons.place_outlined),
+                            title: Text(p.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            subtitle: p.subtitle.isEmpty ? null : Text(p.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            onTap: () => _pickResult(p),
+                          );
+                        },
+                      ),
+                    ),
+                ]),
+              ),
+              // My-location button
+              Positioned(
+                right: 12,
+                bottom: 200,
+                child: FloatingActionButton.small(
+                  heroTag: 'myLocation',
+                  backgroundColor: Colors.white,
+                  foregroundColor: Colors.black87,
+                  onPressed: _goToMyLocation,
+                  child: const Icon(Icons.my_location),
+                ),
+              ),
+              // Address card + confirm
+              Positioned(left: 16, right: 16, bottom: 16, child: _addressCard()),
+            ]),
     );
   }
+
+  Widget _addressCard() {
+    return Material(
+      elevation: 8,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+          Row(children: <Widget>[
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(color: Colors.red.shade50, borderRadius: BorderRadius.circular(8)),
+              child: Icon(Icons.location_on, color: Colors.red.shade400, size: 24),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+                Text('Selected location',
+                    style: TextStyle(fontSize: 12, color: Colors.grey[600], fontWeight: FontWeight.w500)),
+                const SizedBox(height: 2),
+                Text(
+                  _address.isEmpty || _resolving ? 'Finding address...' : _address,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.black87),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (_detailedAddress.isNotEmpty && !_resolving)
+                  Text(_detailedAddress,
+                      style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+              ]),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton.icon(
+              onPressed: _center == null ? null : _confirm,
+              icon: const Icon(Icons.check_circle_outline, size: 20),
+              label: const Text('Confirm Location', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red.shade400,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Place {
+  final String title;
+  final String subtitle;
+  final ll.LatLng point;
+  const _Place({required this.title, required this.subtitle, required this.point});
 }
