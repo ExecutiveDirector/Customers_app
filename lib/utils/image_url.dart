@@ -42,6 +42,7 @@ bool isImageLoadNoise(Object? error) {
   // "HttpException: Connection closed before full header was received,
   //  uri = https://host/.../photo.jpeg". Only when the target is an image file.
   final bool network = text.contains('HttpException') ||
+      text.contains('ClientException') ||
       text.contains('SocketException') ||
       text.contains('HandshakeException') ||
       text.contains('TlsException');
