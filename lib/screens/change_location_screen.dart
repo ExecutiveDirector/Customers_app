@@ -418,6 +418,8 @@ class _ChangeLocationScreenState extends State<ChangeLocationScreen> with Widget
                     urlTemplate: _tileUrl,
                     userAgentPackageName: _userAgentPackage,
                     maxNativeZoom: 19,
+                    // Dropped tile downloads happen on weak networks: handled here, never reported as crashes.
+                    errorTileCallback: (TileImage tile, Object error, StackTrace? st) {},
                   ),
                   if (_gps != null)
                     MarkerLayer(markers: <Marker>[

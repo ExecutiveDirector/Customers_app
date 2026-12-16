@@ -138,6 +138,8 @@ class _OsmMapState extends State<OsmMap> {
             fallbackUrl: _tileFallbackUrl,
             userAgentPackageName: 'com.Aquagas.customer',
             maxNativeZoom: 19,
+            // Dropped tile downloads happen on weak networks: handled here, never reported as crashes.
+            errorTileCallback: (TileImage tile, Object error, StackTrace? st) {},
           ),
           if (_me != null)
             MarkerLayer(markers: <Marker>[
