@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
+import '../widgets/osm_map.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Arguments passed via Navigator when pushing to PickupScreen.
@@ -29,13 +30,6 @@ class PickupScreen extends StatefulWidget {
 }
 
 class _PickupScreenState extends State<PickupScreen> {
-  GoogleMapController? _mapController;
-
-  @override
-  void dispose() {
-    _mapController?.dispose();
-    super.dispose();
-  }
 
   /// Open the outlet location in Google Maps / device maps app.
   Future<void> _openInMaps(double lat, double lng, String label) async {
@@ -150,27 +144,17 @@ class _PickupScreenState extends State<PickupScreen> {
             // ── Map showing the actual outlet location ──────────────────
             SizedBox(
               height: 260,
-              child: GoogleMap(
-                initialCameraPosition: CameraPosition(
-                  target: outletLocation,
-                  zoom: 15.5,
-                ),
-                markers: {
-                  Marker(
-                    markerId: const MarkerId('outletLocation'),
+              child: OsmMap(
+                center: outletLocation,
+                zoom: 15.5,
+                markers: <OsmMapMarker>[
+                  OsmMapMarker(
                     position: outletLocation,
-                    infoWindow: InfoWindow(
-                      title: outletName,
-                      snippet: vendorName,
-                    ),
+                    label: vendorName.isEmpty ? outletName : '$outletName · $vendorName',
                   ),
-                },
-                myLocationEnabled: true,
-                myLocationButtonEnabled: true,
-                zoomControlsEnabled: false,
-                onMapCreated: (controller) {
-                  _mapController = controller;
-                },
+                ],
+                showMyLocation: true,
+                showLocateButton: true,
               ),
             ),
 

@@ -3,7 +3,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
+import '../widgets/osm_map.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -1106,8 +1107,9 @@ class _PaymentOptionsScreenState extends State<PaymentOptionsScreen> {
       );
 
   // ─── Map ──────────────────────────────────────────────────────────────────
-  Widget _buildMap() => GoogleMap(
-        initialCameraPosition: CameraPosition(target: _location!, zoom: 14.5),
+  Widget _buildMap() => OsmMap(
+        center: _location!,
+        zoom: 14.5,
         onTap: _deliveryType == 'home'
             ? (LatLng p) async {
                 setState(() => _location = p);
@@ -1117,20 +1119,16 @@ class _PaymentOptionsScreenState extends State<PaymentOptionsScreen> {
                 }
               }
             : null,
-        markers: <Marker>{
-          Marker(
-            markerId: const MarkerId('loc'),
+        markers: <OsmMapMarker>[
+          OsmMapMarker(
             position: _location!,
-            infoWindow: InfoWindow(
-              title: _deliveryType == 'pickup'
-                  ? 'Pickup Location'
-                  : 'Delivery Location',
-            ),
+            label: _deliveryType == 'pickup'
+                ? 'Pickup Location'
+                : 'Delivery Location',
           ),
-        },
-        zoomControlsEnabled: false,
-        myLocationButtonEnabled: _deliveryType == 'home',
-        myLocationEnabled: _deliveryType == 'home',
+        ],
+        showMyLocation: _deliveryType == 'home',
+        showLocateButton: _deliveryType == 'home',
       );
 
   // ─── Address field ────────────────────────────────────────────────────────

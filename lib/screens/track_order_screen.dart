@@ -12,7 +12,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
+import '../widgets/osm_map.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -47,9 +48,7 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
   final AuthService _authService = AuthService();
 
   // Map
-  final Completer<GoogleMapController> _mapCompleter =
-      Completer<GoogleMapController>();
-  GoogleMapController? _mapController;
+  final OsmMapController _mapController = OsmMapController();
 
   // State
   Map<String, dynamic>? _rawOrder;
@@ -91,7 +90,7 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
     _pollSub?.cancel();
     _riderLocationTimer?.cancel();
     _codWatcher?.stop();
-    _mapController?.dispose();
+    _mapController.dispose();
     super.dispose();
   }
 
@@ -220,10 +219,8 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
         _parseDouble(order['delivery_lat'] ?? order['delivery_latitude']);
     final double? lng =
         _parseDouble(order['delivery_lng'] ?? order['delivery_longitude']);
-    if (lat != null && lng != null && _mapController != null) {
-      _mapController!.animateCamera(
-        CameraUpdate.newLatLng(LatLng(lat, lng)),
-      );
+    if (lat != null && lng != null) {
+      _mapController.move(LatLng(lat, lng));
     }
   }
 
@@ -240,8 +237,8 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
     return _kNairobi;
   }
 
-  Set<Marker> get _markers {
-    final Set<Marker> m = <Marker>{};
+  List<OsmMapMarker> get _markers {
+    final List<OsmMapMarker> m = <OsmMapMarker>[];
     if (_rawOrder == null) return m;
 
     final double? lat = _parseDouble(
@@ -250,25 +247,19 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
         _rawOrder!['delivery_lng'] ?? _rawOrder!['delivery_longitude']);
 
     if (lat != null && lng != null) {
-      m.add(Marker(
-        markerId: const MarkerId('destination'),
+      m.add(OsmMapMarker(
         position: LatLng(lat, lng),
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
-        infoWindow: InfoWindow(
-          title: _rawOrder!['delivery_address']?.toString() ?? 'Delivery point',
-        ),
+        color: Colors.green.shade600,
+        label: _rawOrder!['delivery_address']?.toString() ?? 'Delivery point',
       ));
     }
 
     if (_riderLocation != null) {
-      m.add(Marker(
-        markerId: const MarkerId('rider'),
+      m.add(OsmMapMarker(
         position: _riderLocation!,
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
-        infoWindow: InfoWindow(
-          title: _rawOrder?['rider']?['name']?.toString() ?? 'Your rider',
-        ),
-        zIndex: 1,
+        color: Colors.orange.shade700,
+        icon: Icons.two_wheeler,
+        label: _rawOrder?['rider']?['name']?.toString() ?? 'Your rider',
       ));
     }
     return m;
@@ -438,22 +429,13 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
   Widget _buildBody() {
     return Stack(
       children: <Widget>[
-        // ── Google Map ────────────────────────────────────────────────────
-        GoogleMap(
-          initialCameraPosition: CameraPosition(
-            target: _mapTarget,
-            zoom: 15,
-          ),
-          onMapCreated: (GoogleMapController c) {
-            if (!_mapCompleter.isCompleted) _mapCompleter.complete(c);
-            _mapController = c;
-            if (_rawOrder != null) _animateToDelivery(_rawOrder!);
-          },
+        // ── Map (OpenStreetMap) ────────────────────────────────────────────────
+        OsmMap(
+          center: _mapTarget,
+          zoom: 15,
+          controller: _mapController,
           markers: _markers,
-          myLocationEnabled: _myLocationEnabled,
-          myLocationButtonEnabled: false,
-          zoomControlsEnabled: false,
-          mapToolbarEnabled: false,
+          showMyLocation: _myLocationEnabled,
         ),
 
         // ── Bottom info panel ─────────────────────────────────────────────
@@ -476,8 +458,7 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
           right: 16,
           bottom: 320,
           child: FloatingActionButton.small(
-            onPressed: () => _mapController
-                ?.animateCamera(CameraUpdate.newLatLng(_mapTarget)),
+            onPressed: () => _mapController.move(_mapTarget),
             backgroundColor: Colors.white,
             child: const Icon(Icons.my_location, color: _kGreen500),
           ),
