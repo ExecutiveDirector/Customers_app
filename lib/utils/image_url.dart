@@ -24,3 +24,26 @@ String normalizeImageUrl(String? raw) {
   // Anything else (local device paths, "null", plain words) is not loadable.
   return '';
 }
+
+
+final RegExp _imageFileUri = RegExp(r'\.(jpe?g|png|gif|webp|bmp|avif|svg)\b', caseSensitive: false);
+
+/// True for errors that are just "this product image could not be downloaded"
+/// (dead/blocked third-party host, dropped connection, bad stored path). Each
+/// image shows its own placeholder, so these are not crashes and are not worth
+/// reporting to Sentry / Crashlytics.
+bool isImageLoadNoise(Object? error) {
+  final String text = '${error ?? ''}';
+  if (text.contains('NetworkImageLoadException') ||
+      text.contains('No host specified in URI file:')) {
+    return true;
+  }
+  // Raw network failures thrown by the image HTTP client, e.g.
+  // "HttpException: Connection closed before full header was received,
+  //  uri = https://host/.../photo.jpeg". Only when the target is an image file.
+  final bool network = text.contains('HttpException') ||
+      text.contains('SocketException') ||
+      text.contains('HandshakeException') ||
+      text.contains('TlsException');
+  return network && _imageFileUri.hasMatch(text);
+}
