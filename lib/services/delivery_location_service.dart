@@ -188,12 +188,68 @@ class DeliveryLocationService {
   /// lat/lng -> address using OpenStreetMap Nominatim.
   /// Returns null on failure so callers can fall back to coordinates.
   static Future<ResolvedAddress?> reverseGeocode(double lat, double lng) async {
-    try {
-      return await _nominatimReverse(lat, lng);
-    } catch (e) {
-      debugPrint('Nominatim reverse failed: $e');
-      return null;
+    // Three free OpenStreetMap-based providers; the first that answers wins, so one
+    // slow/blocked service doesn't leave the person with a bare "Dropped pin".
+    final List<Future<ResolvedAddress?> Function()> providers = <Future<ResolvedAddress?> Function()>[
+      () => _geoapifyReverse(lat, lng),
+      () => _photonReverse(lat, lng),
+      () => _nominatimReverse(lat, lng),
+    ];
+    for (final Future<ResolvedAddress?> Function() call in providers) {
+      try {
+        final ResolvedAddress? r = await call();
+        if (r != null) return r;
+      } catch (e) {
+        debugPrint('Reverse geocode provider failed: $e');
+      }
     }
+    return null;
+  }
+
+  // Free Geoapify key (also used for the map tiles). Override with --dart-define=GEOAPIFY_KEY=...
+  static const String _geoapifyKey = String.fromEnvironment(
+    'GEOAPIFY_KEY',
+    defaultValue: '46d6b25bcfb743a290349dbe55f79528',
+  );
+
+  static Future<ResolvedAddress?> _geoapifyReverse(double lat, double lng) async {
+    final Uri url = Uri.https('api.geoapify.com', '/v1/geocode/reverse', <String, String>{
+      'lat': '$lat',
+      'lon': '$lng',
+      'lang': 'en',
+      'apiKey': _geoapifyKey,
+    });
+    final http.Response res = await http.get(url).timeout(_timeout);
+    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+    final List<dynamic> feats =
+        ((json.decode(res.body) as Map<String, dynamic>)['features'] as List<dynamic>?) ?? <dynamic>[];
+    if (feats.isEmpty) return null;
+    final Map<String, dynamic> p =
+        ((feats.first as Map<String, dynamic>)['properties'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    final String address = _firstNonEmpty(<Object?>[p['street'], p['address_line1'], p['suburb'], p['name']]);
+    final String detailed = _join(<Object?>[p['suburb'], p['city'] ?? p['county'], p['state']]);
+    if (address.isEmpty && detailed.isEmpty) return null;
+    return ResolvedAddress(address.isEmpty ? 'Dropped pin' : address, detailed);
+  }
+
+  static Future<ResolvedAddress?> _photonReverse(double lat, double lng) async {
+    final Uri url = Uri.https('photon.komoot.io', '/reverse', <String, String>{
+      'lat': '$lat',
+      'lon': '$lng',
+      'lang': 'en',
+    });
+    final http.Response res =
+        await http.get(url, headers: <String, String>{'User-Agent': _userAgent}).timeout(_timeout);
+    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+    final List<dynamic> feats =
+        ((json.decode(res.body) as Map<String, dynamic>)['features'] as List<dynamic>?) ?? <dynamic>[];
+    if (feats.isEmpty) return null;
+    final Map<String, dynamic> p =
+        ((feats.first as Map<String, dynamic>)['properties'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    final String address = _firstNonEmpty(<Object?>[p['street'], p['name'], p['district']]);
+    final String detailed = _join(<Object?>[p['district'], p['city'], p['state']]);
+    if (address.isEmpty && detailed.isEmpty) return null;
+    return ResolvedAddress(address.isEmpty ? 'Dropped pin' : address, detailed);
   }
 
   static Future<ResolvedAddress?> _nominatimReverse(double lat, double lng) async {
@@ -235,8 +291,96 @@ class DeliveryLocationService {
     String query, {
     double? biasLat,
     double? biasLng,
-  }) {
-    return _nominatimSearch(query, biasLat, biasLng);
+  }) async {
+    // Geoapify (made for type-as-you-go suggestions) -> Photon -> Nominatim. The first
+    // provider with results wins. Only if EVERY provider fails do we throw, so the UI
+    // can say "check your connection"; if some answered with nothing, that is just "no matches".
+    final List<Future<List<PlaceSuggestion>> Function()> providers = <Future<List<PlaceSuggestion>> Function()>[
+      () => _geoapifySearch(query, biasLat, biasLng),
+      () => _photonSearch(query, biasLat, biasLng),
+      () => _nominatimSearch(query, biasLat, biasLng),
+    ];
+    Object? lastError;
+    bool anyAnswered = false;
+    for (final Future<List<PlaceSuggestion>> Function() call in providers) {
+      try {
+        final List<PlaceSuggestion> r = await call();
+        anyAnswered = true;
+        if (r.isNotEmpty) return r;
+      } catch (e) {
+        lastError = e;
+        debugPrint('Place search provider failed: $e');
+      }
+    }
+    if (!anyAnswered && lastError != null) throw lastError;
+    return <PlaceSuggestion>[];
+  }
+
+  static Future<List<PlaceSuggestion>> _geoapifySearch(String q, double? biasLat, double? biasLng) async {
+    final Map<String, String> params = <String, String>{
+      'text': q,
+      'filter': 'countrycode:ke',
+      'limit': '8',
+      'lang': 'en',
+      'apiKey': _geoapifyKey,
+    };
+    if (biasLat != null && biasLng != null) params['bias'] = 'proximity:$biasLng,$biasLat';
+    final http.Response res =
+        await http.get(Uri.https('api.geoapify.com', '/v1/geocode/autocomplete', params)).timeout(_timeout);
+    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+    final List<dynamic> feats =
+        ((json.decode(res.body) as Map<String, dynamic>)['features'] as List<dynamic>?) ?? <dynamic>[];
+    final List<PlaceSuggestion> out = <PlaceSuggestion>[];
+    for (final dynamic f in feats) {
+      final Map<String, dynamic> p = ((f as Map<String, dynamic>)['properties'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+      final num? lat = p['lat'] as num?;
+      final num? lon = p['lon'] as num?;
+      final String title = _firstNonEmpty(<Object?>[p['address_line1'], p['name'], p['formatted']]);
+      if (lat == null || lon == null || title.isEmpty) continue;
+      out.add(PlaceSuggestion(
+        title: title,
+        subtitle: (p['address_line2'] ?? '').toString(),
+        lat: lat.toDouble(),
+        lng: lon.toDouble(),
+      ));
+    }
+    return out;
+  }
+
+  static Future<List<PlaceSuggestion>> _photonSearch(String q, double? biasLat, double? biasLng) async {
+    final Map<String, String> params = <String, String>{
+      'q': q,
+      'limit': '8',
+      'lang': 'en',
+      'bbox': '33.9,-4.8,41.9,5.1', // Kenya
+    };
+    if (biasLat != null && biasLng != null) {
+      params['lat'] = '$biasLat';
+      params['lon'] = '$biasLng';
+    }
+    final http.Response res = await http
+        .get(Uri.https('photon.komoot.io', '/api/', params), headers: <String, String>{'User-Agent': _userAgent})
+        .timeout(_timeout);
+    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+    final List<dynamic> feats =
+        ((json.decode(res.body) as Map<String, dynamic>)['features'] as List<dynamic>?) ?? <dynamic>[];
+    final List<PlaceSuggestion> out = <PlaceSuggestion>[];
+    for (final dynamic f in feats) {
+      final Map<String, dynamic> feat = f as Map<String, dynamic>;
+      final List<dynamic>? c = (feat['geometry'] as Map<String, dynamic>?)?['coordinates'] as List<dynamic>?;
+      if (c == null || c.length < 2) continue;
+      final Map<String, dynamic> p = (feat['properties'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+      final String name = _firstNonEmpty(<Object?>[p['name'], p['street']]);
+      final String sub = _join(<Object?>[p['street'] != name ? p['street'] : null, p['district'], p['city'], p['state']]);
+      if (name.isEmpty && sub.isEmpty) continue;
+      out.add(PlaceSuggestion(
+        title: name.isEmpty ? sub : name,
+        subtitle: name.isEmpty ? '' : sub,
+        lat: (c[1] as num).toDouble(),
+        lng: (c[0] as num).toDouble(),
+      ));
+    }
+    return out;
   }
 
   static Future<List<PlaceSuggestion>> _nominatimSearch(
