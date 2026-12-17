@@ -80,6 +80,54 @@ class _ParcelBookingScreenState extends State<ParcelBookingScreen> {
     super.dispose();
   }
 
+  /// The saved login data is `{account, profile, ...}` (not flat), so look in every
+  /// nested map. Uses the stored copy first, then refreshes from the server if it lacks a name/phone.
+  Future<void> _prefillSender() async {
+    String pick(List<Map<String, dynamic>> maps, List<String> keys) {
+      for (final Map<String, dynamic> m in maps) {
+        for (final String k in keys) {
+          final String v = (m[k] ?? '').toString().trim();
+          if (v.isNotEmpty && v != 'null') return v;
+        }
+      }
+      return '';
+    }
+
+    List<Map<String, dynamic>> flatten(Map<String, dynamic>? raw) {
+      final List<Map<String, dynamic>> out = <Map<String, dynamic>>[];
+      if (raw == null) return out;
+      for (final String k in <String>['profile', 'account', 'user']) {
+        final Object? v = raw[k];
+        if (v is Map<String, dynamic>) out.add(v);
+      }
+      out.add(raw);
+      return out;
+    }
+
+    Future<bool> apply(Map<String, dynamic>? raw) async {
+      final List<Map<String, dynamic>> maps = flatten(raw);
+      String name = pick(maps, <String>['full_name', 'name']);
+      if (name.isEmpty) {
+        name = '${pick(maps, <String>['first_name'])} ${pick(maps, <String>['last_name'])}'.trim();
+      }
+      final String phone = pick(maps, <String>['phone_number', 'phone', 'mobile']);
+      if (!mounted) return true;
+      setState(() {
+        if (_senderNameCtrl.text.isEmpty && name.isNotEmpty) _senderNameCtrl.text = name;
+        if (_senderPhoneCtrl.text.isEmpty && phone.isNotEmpty) _senderPhoneCtrl.text = phone;
+        if (_mpesaPhoneCtrl.text.isEmpty && phone.isNotEmpty) _mpesaPhoneCtrl.text = phone;
+      });
+      return name.isNotEmpty && phone.isNotEmpty;
+    }
+
+    try {
+      if (await apply(await _auth.getCurrentUser())) return;
+    } catch (_) {}
+    try {
+      await apply(await _auth.getProfile());
+    } catch (_) {}
+  }
+
   Future<void> _bootstrap() async {
     final bool ok = await _auth.isAuthenticated();
     if (!mounted) return;
@@ -87,17 +135,8 @@ class _ParcelBookingScreenState extends State<ParcelBookingScreen> {
       setState(() => _loggedIn = false);
       return;
     }
-    // Pre-fill the sender from the saved profile.
-    try {
-      final Map<String, dynamic>? u = await _auth.getCurrentUser();
-      if (u != null && mounted) {
-        final String name = '${u['first_name'] ?? ''} ${u['last_name'] ?? ''}'.trim();
-        final String phone = (u['phone_number'] ?? u['phone'] ?? '').toString();
-        if (_senderNameCtrl.text.isEmpty && name.isNotEmpty) _senderNameCtrl.text = name;
-        if (_senderPhoneCtrl.text.isEmpty && phone.isNotEmpty) _senderPhoneCtrl.text = phone;
-        if (_mpesaPhoneCtrl.text.isEmpty && phone.isNotEmpty) _mpesaPhoneCtrl.text = phone;
-      }
-    } catch (_) {}
+    // Pre-fill the sender from the saved profile (still editable - this is just a starting point).
+    await _prefillSender();
     final ParcelConfig cfg = await _service.getConfig();
     if (!mounted) return;
     setState(() {
