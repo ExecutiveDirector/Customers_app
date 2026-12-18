@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:aquagas/services/parcel_service.dart';
 import 'package:aquagas/theme/app_colors.dart';
+import 'package:aquagas/utils/image_url.dart';
 
 class ParcelTrackingScreen extends StatefulWidget {
   final String parcelId;
@@ -187,6 +188,7 @@ class _ParcelTrackingScreenState extends State<ParcelTrackingScreen> with Widget
                   if (p.awaitingMpesa) _mpesaCard(),
                   if (p.rider != null && p.isActive) _riderCard(p.rider!),
                   if (p.deliveryCode != null && p.isActive) _codeCard(p),
+                  if (p.pickupPhotoUrl != null || p.deliveryPhotoUrl != null) _proofCard(p),
                   _routeCard(p),
                   _detailsCard(p),
                   if (p.canCancel) _cancelButton(),
@@ -323,6 +325,47 @@ class _ParcelTrackingScreenState extends State<ParcelTrackingScreen> with Widget
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 12, color: AppColors.slate600),
         ),
+      ]),
+    );
+  }
+
+  /// Photos the rider took of the parcel at pickup and at hand-over.
+  Widget _proofCard(Parcel p) {
+    Widget photo(String label, String? raw) {
+      final String url = normalizeImageUrl(raw);
+      if (url.isEmpty) return const SizedBox.shrink();
+      return Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+          Text(label, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppColors.slate600)),
+          const SizedBox(height: 6),
+          GestureDetector(
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (BuildContext c) => Dialog(
+                child: InteractiveViewer(child: Image.network(url, fit: BoxFit.contain)),
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.network(
+                url,
+                height: 110,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                errorBuilder: (BuildContext c, Object e, StackTrace? s) =>
+                    const SizedBox(height: 110, child: Center(child: Icon(Icons.broken_image_outlined))),
+              ),
+            ),
+          ),
+        ]),
+      );
+    }
+
+    return _card(
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+        photo('AT PICKUP', p.pickupPhotoUrl),
+        if (p.pickupPhotoUrl != null && p.deliveryPhotoUrl != null) const SizedBox(width: 10),
+        photo('AT DELIVERY', p.deliveryPhotoUrl),
       ]),
     );
   }

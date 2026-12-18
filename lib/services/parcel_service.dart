@@ -201,6 +201,8 @@ class Parcel {
   final String? cancelReason;
   final DateTime? createdAt;
   final ParcelRiderInfo? rider;
+  final String? pickupPhotoUrl; // taken by the rider at pickup
+  final String? deliveryPhotoUrl; // taken by the rider at hand-over
 
   const Parcel({
     required this.id,
@@ -224,6 +226,8 @@ class Parcel {
     required this.cancelReason,
     required this.createdAt,
     required this.rider,
+    this.pickupPhotoUrl,
+    this.deliveryPhotoUrl,
   });
 
   bool get isActive =>
@@ -281,6 +285,8 @@ class Parcel {
       deliveryCode: _s(j['delivery_code']),
       canCancel: j['can_cancel'] == true,
       cancelReason: _s(j['cancel_reason']),
+      pickupPhotoUrl: _s((j['proof'] as Map<String, dynamic>?)?['pickup_photo_url']),
+      deliveryPhotoUrl: _s((j['proof'] as Map<String, dynamic>?)?['delivery_photo_url']),
       createdAt: DateTime.tryParse('${(j['timeline'] as Map<String, dynamic>?)?['created_at']}')?.toLocal(),
       rider: r == null
           ? null
