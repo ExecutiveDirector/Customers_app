@@ -27,6 +27,7 @@ import 'package:aquagas/app_order.dart' as models;
 import 'package:aquagas/screens/home/widgets/vendor_products_section.dart';
 import 'package:aquagas/screens/notifications_screen.dart';
 import 'package:aquagas/screens/help_support_screen.dart';
+import 'package:aquagas/screens/parcel/errand_booking_screen.dart';
 import 'package:aquagas/screens/parcel/parcel_booking_screen.dart';
 import 'package:aquagas/screens/parcel/parcel_list_screen.dart';
 
@@ -56,6 +57,7 @@ class Routes {
   static const helpSupport = '/help_support';
   static const parcelBooking = '/parcel_booking';
   static const parcelList = '/parcel_list';
+  static const errandBooking = '/errand_booking';
 }
 
 class MyApp extends StatefulWidget {
@@ -536,6 +538,7 @@ class _MyAppState extends State<MyApp> {
         Routes.helpSupport: (_) => const HelpSupportScreen(),
         Routes.parcelBooking: (_) => const ParcelBookingScreen(),
         Routes.parcelList: (_) => const ParcelHistoryScreen(),
+        Routes.errandBooking: (_) => const ErrandBookingScreen(),
         Routes.cart: (_) => const CartScreen(),
         Routes.outletProducts: (context) => const OutletProductsScreen(),
         Routes.orderHistory: (_) => const OrderHistoryPage(),

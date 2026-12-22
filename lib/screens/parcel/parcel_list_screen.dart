@@ -49,7 +49,7 @@ class _ParcelHistoryScreenState extends State<ParcelHistoryScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('My parcels'),
+        title: const Text('My parcels & errands'),
         backgroundColor: Colors.white,
         foregroundColor: AppColors.slate900,
         elevation: 0,
@@ -107,13 +107,15 @@ class _ParcelHistoryScreenState extends State<ParcelHistoryScreen> {
                     ),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
                       Row(children: <Widget>[
+                        Icon(p.isErrand ? Icons.shopping_bag_rounded : Icons.inventory_2_rounded, size: 16, color: AppColors.slate500),
+                        const SizedBox(width: 6),
                         Text(p.number, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.slate900)),
                         const Spacer(),
                         Text('KES ${p.total.toStringAsFixed(0)}',
                             style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.slate900)),
                       ]),
                       const SizedBox(height: 4),
-                      Text('${p.pickupAddress}  →  ${p.dropoffAddress}',
+                      Text(p.isErrand ? p.description : '${p.pickupAddress}  →  ${p.dropoffAddress}',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 12.5, color: AppColors.slate600)),

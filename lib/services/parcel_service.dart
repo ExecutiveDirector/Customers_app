@@ -179,6 +179,59 @@ class ParcelRiderInfo {
   const ParcelRiderInfo({required this.name, this.vehicleType, this.vehicleRegistration, this.rating, this.lat, this.lng});
 }
 
+/// One line of a "Shop for me" shopping list.
+class ErrandItem {
+  final String name;
+  final int qty;
+  final String? note;
+  const ErrandItem({required this.name, this.qty = 1, this.note});
+
+  factory ErrandItem.fromJson(Map<String, dynamic> j) =>
+      ErrandItem(name: (j['name'] ?? '').toString(), qty: _i(j['qty']) < 1 ? 1 : _i(j['qty']), note: _s(j['note']));
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'name': name,
+        'qty': qty,
+        if (note != null && note!.isNotEmpty) 'note': note,
+      };
+}
+
+/// The shopping part of an errand (null on ordinary parcels).
+class ErrandInfo {
+  final String? store;
+  final bool riderPicksStore;
+  final List<ErrandItem> items;
+  final double budget;
+  final double deliveryFee;
+  final double? itemCost; // what the rider actually paid (set after shopping)
+  final double? refund; // unspent budget returned to the wallet
+  final String? receiptUrl;
+  const ErrandInfo({
+    required this.store,
+    required this.riderPicksStore,
+    required this.items,
+    required this.budget,
+    required this.deliveryFee,
+    required this.itemCost,
+    required this.refund,
+    required this.receiptUrl,
+  });
+
+  factory ErrandInfo.fromJson(Map<String, dynamic> j) => ErrandInfo(
+        store: _s(j['store']),
+        riderPicksStore: j['rider_picks_store'] == true,
+        items: ((j['items'] as List<dynamic>?) ?? const <dynamic>[])
+            .whereType<Map<String, dynamic>>()
+            .map(ErrandItem.fromJson)
+            .toList(),
+        budget: _d(j['budget']),
+        deliveryFee: _d(j['delivery_fee']),
+        itemCost: j['item_cost'] == null ? null : _d(j['item_cost']),
+        refund: j['refund'] == null ? null : _d(j['refund']),
+        receiptUrl: _s(j['receipt_url']),
+      );
+}
+
 class Parcel {
   final String id;
   final String number;
@@ -203,6 +256,7 @@ class Parcel {
   final ParcelRiderInfo? rider;
   final String? pickupPhotoUrl; // taken by the rider at pickup
   final String? deliveryPhotoUrl; // taken by the rider at hand-over
+  final ErrandInfo? errand; // set for "Shop for me" errands
 
   const Parcel({
     required this.id,
@@ -228,7 +282,10 @@ class Parcel {
     required this.rider,
     this.pickupPhotoUrl,
     this.deliveryPhotoUrl,
+    this.errand,
   });
+
+  bool get isErrand => errand != null;
 
   bool get isActive =>
       const <String>['awaiting_payment', 'searching', 'offered', 'accepted', 'picked_up'].contains(status);
@@ -237,6 +294,27 @@ class Parcel {
 
   /// Customer-friendly one-liner.
   String get statusLabel {
+    if (isErrand) {
+      switch (status) {
+        case 'awaiting_payment':
+          return paymentMethod == 'mpesa' ? 'Waiting for M-Pesa payment' : 'Confirming payment';
+        case 'searching':
+        case 'offered':
+          return 'Finding a rider to shop for you';
+        case 'accepted':
+          return 'Rider is going to buy your items';
+        case 'picked_up':
+          return 'Items bought, on the way to you';
+        case 'delivered':
+          return 'Delivered';
+        case 'canceled':
+          return 'Canceled';
+        case 'failed':
+          return 'Delivery unsuccessful';
+        default:
+          return status;
+      }
+    }
     switch (status) {
       case 'awaiting_payment':
         return paymentMethod == 'mpesa' ? 'Waiting for M-Pesa payment' : 'Confirming payment';
@@ -287,6 +365,9 @@ class Parcel {
       cancelReason: _s(j['cancel_reason']),
       pickupPhotoUrl: _s((j['proof'] as Map<String, dynamic>?)?['pickup_photo_url']),
       deliveryPhotoUrl: _s((j['proof'] as Map<String, dynamic>?)?['delivery_photo_url']),
+      errand: j['job_kind'] == 'errand' && j['errand'] is Map<String, dynamic>
+          ? ErrandInfo.fromJson(j['errand'] as Map<String, dynamic>)
+          : null,
       createdAt: DateTime.tryParse('${(j['timeline'] as Map<String, dynamic>?)?['created_at']}')?.toLocal(),
       rider: r == null
           ? null
