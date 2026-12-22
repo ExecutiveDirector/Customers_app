@@ -49,7 +49,7 @@ class _ParcelHistoryScreenState extends State<ParcelHistoryScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('My parcels'),
+        title: const Text('My deliveries'),
         backgroundColor: Colors.white,
         foregroundColor: AppColors.slate900,
         elevation: 0,
@@ -64,7 +64,7 @@ class _ParcelHistoryScreenState extends State<ParcelHistoryScreen> {
             final Object e = snap.error!;
             return Center(
               child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-                Text(e is ParcelException ? e.message : 'Could not load your parcels',
+                Text(e is ParcelException ? e.message : 'Could not load your deliveries',
                     style: const TextStyle(color: AppColors.danger)),
                 TextButton(onPressed: _reload, child: const Text('Retry')),
               ]),
@@ -75,7 +75,7 @@ class _ParcelHistoryScreenState extends State<ParcelHistoryScreen> {
             return const Center(
               child: Padding(
                 padding: EdgeInsets.all(AppSpacing.xl),
-                child: Text('No parcels yet. Your deliveries will show up here.',
+                child: Text('No deliveries yet. Parcels and errands will show up here.',
                     textAlign: TextAlign.center, style: TextStyle(color: AppColors.slate500)),
               ),
             );
@@ -113,7 +113,7 @@ class _ParcelHistoryScreenState extends State<ParcelHistoryScreen> {
                             style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.slate900)),
                       ]),
                       const SizedBox(height: 4),
-                      Text('${p.pickupAddress}  →  ${p.dropoffAddress}',
+                      Text(p.isErrand ? p.description : '${p.pickupAddress}  →  ${p.dropoffAddress}',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 12.5, color: AppColors.slate600)),

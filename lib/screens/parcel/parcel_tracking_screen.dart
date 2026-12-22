@@ -102,7 +102,7 @@ class _ParcelTrackingScreenState extends State<ParcelTrackingScreen> with Widget
     final bool? yes = await showDialog<bool>(
       context: context,
       builder: (BuildContext c) => AlertDialog(
-        title: const Text('Cancel this parcel?'),
+        title: Text(p.isErrand ? 'Cancel this errand?' : 'Cancel this parcel?'),
         content: Text(refundNote
             ? p.paymentMethod == 'wallet'
                 ? 'Your payment will be refunded to your wallet.'
@@ -113,7 +113,7 @@ class _ParcelTrackingScreenState extends State<ParcelTrackingScreen> with Widget
           TextButton(
             onPressed: () => Navigator.pop(c, true),
             style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-            child: const Text('Cancel parcel'),
+            child: Text(p.isErrand ? 'Cancel errand' : 'Cancel parcel'),
           ),
         ],
       ),
@@ -124,7 +124,7 @@ class _ParcelTrackingScreenState extends State<ParcelTrackingScreen> with Widget
       final Parcel u = await _service.cancel(p.id, reason: 'Canceled by sender');
       if (!mounted) return;
       setState(() => _parcel = u);
-      _toast('Parcel canceled');
+      _toast(p.isErrand ? 'Errand canceled' : 'Parcel canceled');
     } on ParcelException catch (e) {
       if (mounted) _toast(e.message, error: true);
       _refresh();
@@ -163,7 +163,7 @@ class _ParcelTrackingScreenState extends State<ParcelTrackingScreen> with Widget
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: Text(p == null ? 'Parcel' : p.number),
+        title: Text(p == null ? 'Delivery' : p.number),
         backgroundColor: Colors.white,
         foregroundColor: AppColors.slate900,
         elevation: 0,
@@ -189,6 +189,7 @@ class _ParcelTrackingScreenState extends State<ParcelTrackingScreen> with Widget
                   if (p.rider != null && p.isActive) _riderCard(p.rider!),
                   if (p.deliveryCode != null && p.isActive) _codeCard(p),
                   if (p.pickupPhotoUrl != null || p.deliveryPhotoUrl != null) _proofCard(p),
+                  if (p.errand != null) _shoppingCard(p.errand!),
                   _routeCard(p),
                   _detailsCard(p),
                   if (p.canCancel) _cancelButton(),
@@ -321,7 +322,9 @@ class _ParcelTrackingScreenState extends State<ParcelTrackingScreen> with Widget
         ),
         const SizedBox(height: 6),
         Text(
-          'Give this code to ${p.receiverName}. The rider needs it to complete the delivery - never share it with anyone else.',
+          p.isErrand
+              ? 'Tell the rider this code only when you have your shopping.'
+              : 'Give this code to ${p.receiverName}. The rider needs it to complete the delivery - never share it with anyone else.',
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 12, color: AppColors.slate600),
         ),
@@ -370,6 +373,42 @@ class _ParcelTrackingScreenState extends State<ParcelTrackingScreen> with Widget
     );
   }
 
+  Widget _shoppingCard(ErrandInfo e) {
+    Widget money(String k, double v) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(children: <Widget>[
+            Expanded(child: Text(k, style: const TextStyle(fontSize: 12.5, color: AppColors.slate500))),
+            Text('KES ${v.toStringAsFixed(v == v.roundToDouble() ? 0 : 2)}',
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.slate800)),
+          ]),
+        );
+    final String receipt = normalizeImageUrl(e.receiptUrl);
+    return _card(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+        const Text('Shopping list', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.slate900)),
+        const SizedBox(height: 6),
+        for (final ErrandItem i in e.items)
+          Text('${i.qty} x ${i.name}${i.note.isEmpty ? '' : ' (${i.note})'}',
+              style: const TextStyle(fontSize: 13, color: AppColors.slate800)),
+        const Divider(),
+        money('Delivery fee', e.deliveryFee),
+        money('Shopping budget', e.budget),
+        if (e.itemCost != null) money('Items cost', e.itemCost!),
+        if (e.refund != null) money('Returned to your wallet', e.refund!),
+        if (receipt.isNotEmpty)
+          TextButton.icon(
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (BuildContext c) =>
+                  Dialog(child: InteractiveViewer(child: Image.network(receipt, fit: BoxFit.contain))),
+            ),
+            icon: const Icon(Icons.receipt_long_rounded, size: 18),
+            label: const Text('View receipt'),
+          ),
+      ]),
+    );
+  }
+
   Widget _routeCard(Parcel p) {
     Widget row(Color c, bool square, String label, String addr) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
@@ -394,10 +433,10 @@ class _ParcelTrackingScreenState extends State<ParcelTrackingScreen> with Widget
         );
     return _card(
       child: Column(children: <Widget>[
-        row(AppColors.brand, false, 'Pickup', p.pickupAddress),
+        row(AppColors.brand, false, p.isErrand ? 'Shop' : 'Pickup', p.pickupAddress),
         row(AppColors.danger, true, 'Drop-off · ${p.receiverName}', p.dropoffAddress),
-        const Divider(),
-        Row(children: <Widget>[
+        if (p.distanceKm > 0) const Divider(),
+        if (p.distanceKm > 0) Row(children: <Widget>[
           const Icon(Icons.route_rounded, size: 16, color: AppColors.slate500),
           const SizedBox(width: 6),
           Text('${p.distanceKm.toStringAsFixed(1)} km  ·  ~${p.durationMin} min',
@@ -428,7 +467,7 @@ class _ParcelTrackingScreenState extends State<ParcelTrackingScreen> with Widget
         );
     return _card(
       child: Column(children: <Widget>[
-        line('Parcel', '${p.description}${p.fragile ? ' (fragile)' : ''}'),
+        if (!p.isErrand) line('Parcel', '${p.description}${p.fragile ? ' (fragile)' : ''}'),
         line('Size', p.size),
         line('Receiver', '${p.receiverName} · ${p.receiverPhone}'),
         line('Payment', payLabel()),
@@ -449,7 +488,7 @@ class _ParcelTrackingScreenState extends State<ParcelTrackingScreen> with Widget
         ),
         child: _busy
             ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2))
-            : const Text('Cancel parcel'),
+            : Text(_parcel!.isErrand ? 'Cancel errand' : 'Cancel parcel'),
       ),
     );
   }

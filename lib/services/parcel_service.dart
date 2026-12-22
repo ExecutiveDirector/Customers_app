@@ -169,6 +169,127 @@ class ParcelPoint {
   const ParcelPoint({required this.lat, required this.lng, required this.address});
 }
 
+/// One line of a "Shop for me" shopping list.
+class ErrandItem {
+  final String name;
+  final int qty;
+  final String note;
+  const ErrandItem({required this.name, this.qty = 1, this.note = ''});
+
+  factory ErrandItem.fromJson(Map<String, dynamic> j) => ErrandItem(
+        name: (j['name'] ?? '').toString(),
+        qty: j['qty'] == null ? 1 : _i(j['qty']),
+        note: (j['note'] ?? '').toString(),
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{'name': name, 'qty': qty, 'note': note};
+}
+
+/// Errand-only details of a parcel row (job_kind = errand).
+class ErrandInfo {
+  final String? store; // null = the rider picks the shop
+  final List<ErrandItem> items;
+  final double budget;
+  final double deliveryFee;
+  final double? itemCost; // what the shopping actually came to
+  final double? refund; // unspent budget returned to the wallet
+  final String? receiptUrl;
+  const ErrandInfo({
+    required this.store,
+    required this.items,
+    required this.budget,
+    required this.deliveryFee,
+    required this.itemCost,
+    required this.refund,
+    required this.receiptUrl,
+  });
+
+  factory ErrandInfo.fromJson(Map<String, dynamic> j) => ErrandInfo(
+        store: _s(j['store']),
+        items: ((j['items'] as List<dynamic>?) ?? const <dynamic>[])
+            .map((dynamic e) => ErrandItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        budget: _d(j['budget']),
+        deliveryFee: _d(j['delivery_fee']),
+        itemCost: j['item_cost'] == null ? null : _d(j['item_cost']),
+        refund: j['refund'] == null ? null : _d(j['refund']),
+        receiptUrl: _s(j['receipt_url']),
+      );
+}
+
+class ErrandConfig {
+  final double serviceFee;
+  final double minBudget;
+  final double maxBudget;
+  final int maxItems;
+  final bool mpesa;
+  final String howItWorks;
+  final String prohibited;
+  const ErrandConfig({
+    required this.serviceFee,
+    required this.minBudget,
+    required this.maxBudget,
+    required this.maxItems,
+    required this.mpesa,
+    required this.howItWorks,
+    required this.prohibited,
+  });
+
+  /// Used when the config call fails so the screen still works.
+  static const ErrandConfig fallback = ErrandConfig(
+    serviceFee: 50,
+    minBudget: 50,
+    maxBudget: 20000,
+    maxItems: 30,
+    mpesa: true,
+    howItWorks: 'You pay the delivery fee and your shopping budget up front. The rider buys your items, '
+        'and any money left from the budget goes back to your wallet.',
+    prohibited: 'No alcohol, tobacco, prescription medicine, weapons or anything illegal.',
+  );
+
+  factory ErrandConfig.fromJson(Map<String, dynamic> j) => ErrandConfig(
+        serviceFee: _d(j['service_fee']),
+        minBudget: _d(j['min_budget']),
+        maxBudget: _d(j['max_budget']),
+        maxItems: _i(j['max_items']),
+        mpesa: (j['payment_methods'] as Map<String, dynamic>?)?['mpesa'] == true,
+        howItWorks: (j['how_it_works'] ?? fallback.howItWorks).toString(),
+        prohibited: (j['prohibited'] ?? fallback.prohibited).toString(),
+      );
+}
+
+class ErrandQuote {
+  final String quoteId;
+  final DateTime expiresAt;
+  final double distanceKm;
+  final bool riderPicksStore;
+  final double deliveryFee;
+  final double budget;
+  final double total;
+
+  const ErrandQuote({
+    required this.quoteId,
+    required this.expiresAt,
+    required this.distanceKm,
+    required this.riderPicksStore,
+    required this.deliveryFee,
+    required this.budget,
+    required this.total,
+  });
+
+  bool get expired => DateTime.now().isAfter(expiresAt);
+
+  factory ErrandQuote.fromJson(Map<String, dynamic> j) => ErrandQuote(
+        quoteId: j['quote_id'].toString(),
+        expiresAt: DateTime.tryParse('${j['expires_at']}') ?? DateTime.now().add(const Duration(minutes: 10)),
+        distanceKm: _d(j['distance_km']),
+        riderPicksStore: j['rider_picks_store'] == true,
+        deliveryFee: _d(j['delivery_fee']),
+        budget: _d(j['budget']),
+        total: _d(j['total']),
+      );
+}
+
 class ParcelRiderInfo {
   final String name;
   final String? vehicleType;
@@ -203,6 +324,7 @@ class Parcel {
   final ParcelRiderInfo? rider;
   final String? pickupPhotoUrl; // taken by the rider at pickup
   final String? deliveryPhotoUrl; // taken by the rider at hand-over
+  final ErrandInfo? errand; // null for ordinary parcels
 
   const Parcel({
     required this.id,
@@ -228,7 +350,10 @@ class Parcel {
     required this.rider,
     this.pickupPhotoUrl,
     this.deliveryPhotoUrl,
+    this.errand,
   });
+
+  bool get isErrand => errand != null;
 
   bool get isActive =>
       const <String>['awaiting_payment', 'searching', 'offered', 'accepted', 'picked_up'].contains(status);
@@ -244,9 +369,9 @@ class Parcel {
       case 'offered':
         return 'Finding a rider';
       case 'accepted':
-        return 'Rider on the way to pickup';
+        return isErrand ? 'Rider is shopping for you' : 'Rider on the way to pickup';
       case 'picked_up':
-        return 'On the way to the receiver';
+        return isErrand ? 'Your shopping is on the way' : 'On the way to the receiver';
       case 'delivered':
         return 'Delivered';
       case 'canceled':
@@ -287,6 +412,9 @@ class Parcel {
       cancelReason: _s(j['cancel_reason']),
       pickupPhotoUrl: _s((j['proof'] as Map<String, dynamic>?)?['pickup_photo_url']),
       deliveryPhotoUrl: _s((j['proof'] as Map<String, dynamic>?)?['delivery_photo_url']),
+      errand: j['job_kind'] == 'errand' && j['errand'] is Map<String, dynamic>
+          ? ErrandInfo.fromJson(j['errand'] as Map<String, dynamic>)
+          : null,
       createdAt: DateTime.tryParse('${(j['timeline'] as Map<String, dynamic>?)?['created_at']}')?.toLocal(),
       rider: r == null
           ? null
@@ -339,6 +467,84 @@ class ParcelService {
     } catch (_) {
       throw const ParcelException('No connection. Check your internet and try again.');
     }
+  }
+
+  // ── "Shop for me" errands. Reading, canceling and retrying use the parcel calls. ──
+  static const String _errandUrl = 'https://aquagas-backend.onrender.com/api/v1/errands';
+
+  Map<String, dynamic> _errandBody({
+    required ParcelPoint dropoff,
+    required ParcelPoint? store,
+    required List<ErrandItem> items,
+    required double budget,
+    required String size,
+  }) =>
+      <String, dynamic>{
+        'dropoff': <String, dynamic>{'lat': dropoff.lat, 'lng': dropoff.lng, 'address': dropoff.address},
+        if (store != null)
+          'store': <String, dynamic>{'lat': store.lat, 'lng': store.lng, 'address': store.address, 'name': store.address},
+        'items': items.map((ErrandItem i) => i.toJson()).toList(),
+        'budget': budget,
+        'size': size,
+      };
+
+  Future<ErrandConfig> getErrandConfig() async {
+    try {
+      final http.Response r = await http
+          .get(Uri.parse('$_errandUrl/config'), headers: await _headers())
+          .timeout(const Duration(seconds: 15));
+      if (r.statusCode != 200) return ErrandConfig.fallback;
+      return ErrandConfig.fromJson((jsonDecode(r.body) as Map<String, dynamic>)['data'] as Map<String, dynamic>);
+    } catch (_) {
+      return ErrandConfig.fallback;
+    }
+  }
+
+  Future<ErrandQuote> quoteErrand({
+    required ParcelPoint dropoff,
+    required ParcelPoint? store,
+    required List<ErrandItem> items,
+    required double budget,
+    required String size,
+  }) {
+    return _guard(() async {
+      final http.Response r = await http
+          .post(Uri.parse('$_errandUrl/quote'),
+              headers: await _headers(),
+              body: jsonEncode(_errandBody(dropoff: dropoff, store: store, items: items, budget: budget, size: size)))
+          .timeout(const Duration(seconds: 20));
+      if (r.statusCode != 200) throw _error(r);
+      return ErrandQuote.fromJson((jsonDecode(r.body) as Map<String, dynamic>)['data'] as Map<String, dynamic>);
+    });
+  }
+
+  /// [paymentMethod]: wallet | mpesa (errands are always paid up front).
+  Future<Parcel> createErrand({
+    required ErrandQuote quote,
+    required ParcelPoint dropoff,
+    required ParcelPoint? store,
+    required List<ErrandItem> items,
+    required String size,
+    required String name,
+    required String phone,
+    required String note,
+    required String paymentMethod,
+    String? mpesaPhone,
+  }) {
+    return _guard(() async {
+      final Map<String, dynamic> body =
+          _errandBody(dropoff: dropoff, store: store, items: items, budget: quote.budget, size: size);
+      body['quote_id'] = quote.quoteId;
+      body['customer'] = <String, dynamic>{'name': name, 'phone': phone};
+      if (note.isNotEmpty) (body['dropoff'] as Map<String, dynamic>)['instructions'] = note;
+      body['payment_method'] = paymentMethod;
+      if (mpesaPhone != null) body['mpesa_phone'] = mpesaPhone;
+      final http.Response r = await http
+          .post(Uri.parse(_errandUrl), headers: await _headers(), body: jsonEncode(body))
+          .timeout(const Duration(seconds: 45));
+      if (r.statusCode != 200 && r.statusCode != 201) throw _error(r);
+      return Parcel.fromJson((jsonDecode(r.body) as Map<String, dynamic>)['data'] as Map<String, dynamic>);
+    });
   }
 
   Future<ParcelConfig> getConfig() async {
