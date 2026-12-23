@@ -1,8 +1,8 @@
 // lib/screens/parcel/errand_booking_screen.dart
 //
 // "Shop for me": list what you need, set a budget, a rider buys it and brings it over.
-//   1. shopping list  2. shop (a chosen one, or the rider picks the nearest)  3. budget
-//   4. delivery place  5. live price (delivery fee + budget held)  6. pay by M-Pesa / wallet
+//   1. shopping list  2. delivery place  3. shop (from a map, or the rider picks)
+//   4. budget  5. live price (delivery fee + budget held)  6. pay by M-Pesa / wallet
 // Unspent budget returns to the wallet after delivery.
 import 'dart:async';
 
@@ -19,6 +19,7 @@ import 'package:aquagas/services/auth_service.dart';
 import 'package:aquagas/services/errand_service.dart';
 import 'package:aquagas/services/parcel_service.dart';
 import 'package:aquagas/theme/app_colors.dart';
+import 'package:aquagas/widgets/errand_shop_picker.dart';
 
 class _Line {
   String name;
@@ -49,6 +50,12 @@ class _ErrandBookingScreenState extends State<ErrandBookingScreen> {
   bool _riderPicksStore = true;
   ParcelPoint? _store;
   String? _storeName;
+  String? _shopId; // chosen from the nearby shops
+  List<ErrandShop> _shops = const <ErrandShop>[];
+  bool _loadingShops = false;
+  String? _shopsError;
+  Timer? _shopsDebounce;
+  int _shopsSeq = 0;
   ParcelPoint? _dropoff;
   String _size = 'small';
   String _payment = 'mpesa'; // wallet | mpesa
@@ -76,6 +83,7 @@ class _ErrandBookingScreenState extends State<ErrandBookingScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _shopsDebounce?.cancel();
     for (final TextEditingController c in <TextEditingController>[
       _itemCtrl, _budgetCtrl, _nameCtrl, _phoneCtrl, _mpesaCtrl, _noteCtrl,
     ]) {
@@ -172,6 +180,7 @@ class _ErrandBookingScreenState extends State<ErrandBookingScreen> {
       }
       if (preset == null) _itemCtrl.clear();
     });
+    _loadShops();
   }
 
   Future<ParcelPoint?> _pickPlace() async {
@@ -193,6 +202,7 @@ class _ErrandBookingScreenState extends State<ErrandBookingScreen> {
     setState(() {
       _store = p;
       _storeName = p.address.split(',').first.trim();
+      _shopId = null;
       _riderPicksStore = false;
     });
     _requestQuote();
@@ -201,8 +211,65 @@ class _ErrandBookingScreenState extends State<ErrandBookingScreen> {
   Future<void> _pickDropoff() async {
     final ParcelPoint? p = await _pickPlace();
     if (p == null) return;
-    setState(() => _dropoff = p);
+    setState(() {
+      _dropoff = p;
+      _shops = const <ErrandShop>[];
+      // A shop picked from the old neighbourhood no longer applies.
+      if (_shopId != null) {
+        _shopId = null;
+        _store = null;
+        _storeName = null;
+      }
+    });
+    _loadShops();
     _requestQuote();
+  }
+
+  // ── shops near the delivery place ─────────────────────────────────────────
+  void _loadShops() {
+    _shopsDebounce?.cancel();
+    final int seq = ++_shopsSeq; // drop answers to older requests
+    if (_riderPicksStore || _dropoff == null || _items.isEmpty) {
+      setState(() {
+        _shops = const <ErrandShop>[];
+        _shopsError = null;
+        _loadingShops = false;
+      });
+      return;
+    }
+    setState(() {
+      _loadingShops = true;
+      _shopsError = null;
+    });
+    _shopsDebounce = Timer(const Duration(milliseconds: 700), () async {
+      try {
+        final List<ErrandShop> found =
+            await _service.nearbyShops(dropoff: _dropoff!, items: _items.map(_toItem).toList());
+        if (!mounted || seq != _shopsSeq) return;
+        setState(() {
+          _shops = found;
+          _loadingShops = false;
+        });
+      } on ParcelException catch (e) {
+        if (!mounted || seq != _shopsSeq) return;
+        setState(() {
+          _shops = const <ErrandShop>[];
+          _shopsError = e.message;
+          _loadingShops = false;
+        });
+      }
+    });
+  }
+
+  void _chooseShop(ErrandShop s) {
+    setState(() {
+      _shopId = s.id;
+      _storeName = s.name;
+      _store = ParcelPoint(lat: s.lat, lng: s.lng, address: s.address.isEmpty ? s.name : '${s.name}, ${s.address}');
+      final double? b = s.suggestedBudget;
+      if (b != null) _budgetCtrl.text = b.clamp(_config.minBudget, _config.maxBudget).round().toString();
+    });
+    _requestQuote(immediate: true);
   }
 
   // ── live price ────────────────────────────────────────────────────────────
@@ -419,10 +486,6 @@ class _ErrandBookingScreenState extends State<ErrandBookingScreen> {
           ),
           _title('WHAT SHOULD WE BUY?'),
           _buildList(),
-          _title('WHERE FROM?'),
-          _buildShop(),
-          _title('YOUR BUDGET FOR THE ITEMS'),
-          _buildBudget(),
           _title('DELIVER TO'),
           _card(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
@@ -463,6 +526,10 @@ class _ErrandBookingScreenState extends State<ErrandBookingScreen> {
               ),
             ]),
           ),
+          _title('WHERE FROM?'),
+          _buildShop(),
+          _title('YOUR BUDGET FOR THE ITEMS'),
+          _buildBudget(),
           _title('BAG SIZE'),
           _buildSize(),
           _title('YOUR CONTACT'),
@@ -507,18 +574,31 @@ class _ErrandBookingScreenState extends State<ErrandBookingScreen> {
               ),
               IconButton(
                 visualDensity: VisualDensity.compact,
-                onPressed: _items[i].qty > 1 ? () => setState(() => _items[i].qty--) : null,
+                onPressed: _items[i].qty > 1
+                    ? () {
+                        setState(() => _items[i].qty--);
+                        _loadShops();
+                      }
+                    : null,
                 icon: const Icon(Icons.remove_circle_outline_rounded),
               ),
               Text('${_items[i].qty}', style: const TextStyle(fontWeight: FontWeight.w800)),
               IconButton(
                 visualDensity: VisualDensity.compact,
-                onPressed: _items[i].qty < 99 ? () => setState(() => _items[i].qty++) : null,
+                onPressed: _items[i].qty < 99
+                    ? () {
+                        setState(() => _items[i].qty++);
+                        _loadShops();
+                      }
+                    : null,
                 icon: const Icon(Icons.add_circle_outline_rounded),
               ),
               IconButton(
                 visualDensity: VisualDensity.compact,
-                onPressed: () => setState(() => _items.removeAt(i)),
+                onPressed: () {
+                  setState(() => _items.removeAt(i));
+                  _loadShops();
+                },
                 icon: const Icon(Icons.close_rounded, color: AppColors.danger),
               ),
             ]),
@@ -569,18 +649,29 @@ class _ErrandBookingScreenState extends State<ErrandBookingScreen> {
           selected: <bool>{_riderPicksStore},
           onSelectionChanged: (Set<bool> s) {
             setState(() => _riderPicksStore = s.first);
-            if (!s.first && _store == null) {
-              _pickStore();
-            } else {
-              _requestQuote();
-            }
+            _loadShops();
+            _requestQuote();
           },
         ),
         const SizedBox(height: AppSpacing.xs),
         if (_riderPicksStore)
           const Text('The rider buys from the nearest shop that has your items and tells you which one.',
               style: TextStyle(fontSize: 12.5, color: AppColors.slate500))
-        else
+        else ...<Widget>[
+          if (_dropoff == null || _items.isEmpty)
+            const Text('Add your items and a delivery place to see shops near you.',
+                style: TextStyle(fontSize: 12.5, color: AppColors.slate500))
+          else
+            ErrandShopPicker(
+              key: ValueKey<String>('${_dropoff!.lat},${_dropoff!.lng}'),
+              dropoff: _dropoff!,
+              shops: _shops,
+              loading: _loadingShops,
+              error: _shopsError,
+              selectedId: _shopId,
+              onRetry: _loadShops,
+              onChoose: _chooseShop,
+            ),
           InkWell(
             onTap: _pickStore,
             child: Padding(
@@ -590,7 +681,7 @@ class _ErrandBookingScreenState extends State<ErrandBookingScreen> {
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
-                    _store?.address ?? 'Search for a shop, e.g. Naivas Westlands',
+                    _store?.address ?? 'Or search for another shop',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -603,6 +694,7 @@ class _ErrandBookingScreenState extends State<ErrandBookingScreen> {
               ]),
             ),
           ),
+        ],
       ]),
     );
   }
