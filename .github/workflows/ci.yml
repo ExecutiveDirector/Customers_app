@@ -27,13 +27,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      # Reported as annotations but not blocking yet: the analyzer currently
-      # finds an existing error in lib/features/orders (OrderRepository calls
-      # OrderService.submitReview, which does not exist). That code is not
-      # reachable from main.dart, so the test and APK build steps below are the
-      # real gate. Remove `continue-on-error` once it is fixed.
+      # Analyzer errors are a required gate. Fix errors rather than
+      # allowing unreachable or unreferenced code to accumulate silently.
       - name: Analyze
-        continue-on-error: true
         run: |
           set +e
           flutter analyze --no-fatal-infos --no-fatal-warnings > analyze.txt 2>&1
