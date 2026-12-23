@@ -109,6 +109,8 @@ class ErrandShop {
   final List<String> missing;
   final double? estimateTotal; // null = no prices for this shop
   final double? suggestedBudget;
+  final bool isFuel; // petrol station, listed for cooking gas
+  final String? priceSource;
 
   const ErrandShop({
     required this.id,
@@ -121,6 +123,8 @@ class ErrandShop {
     required this.missing,
     required this.estimateTotal,
     required this.suggestedBudget,
+    this.isFuel = false,
+    this.priceSource,
   });
 
   factory ErrandShop.fromJson(Map<String, dynamic> j) => ErrandShop(
@@ -140,6 +144,8 @@ class ErrandShop {
         ],
         missing: <String>[for (final dynamic e in (j['missing'] as List<dynamic>?) ?? const <dynamic>[]) e.toString()],
         estimateTotal: j['estimate_total'] == null ? null : _d(j['estimate_total']),
+        isFuel: j['source'] == 'fuel',
+        priceSource: j['price_source']?.toString(),
         suggestedBudget: j['suggested_budget'] == null ? null : _d(j['suggested_budget']),
       );
 }
