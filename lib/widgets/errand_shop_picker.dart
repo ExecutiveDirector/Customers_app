@@ -75,7 +75,7 @@ class _ErrandShopPickerState extends State<ErrandShopPicker> {
               for (int i = 0; i < widget.shops.length; i++)
                 OsmMapMarker(
                   position: LatLng(widget.shops[i].lat, widget.shops[i].lng),
-                  icon: Icons.storefront_rounded,
+                  icon: widget.shops[i].isFuel ? Icons.local_gas_station_rounded : Icons.storefront_rounded,
                   color: i == _page ? AppColors.brandDark : AppColors.slate500,
                   label: widget.shops[i].name,
                 ),
@@ -150,6 +150,9 @@ class _ErrandShopPickerState extends State<ErrandShopPicker> {
               if (s.missing.isNotEmpty)
                 Text('Not listed: ${s.missing.join(', ')}',
                     style: const TextStyle(fontSize: 12, color: AppColors.danger)),
+              if (s.isFuel)
+                Text('Refill price (${s.priceSource}). Give the rider your empty cylinder.',
+                    style: const TextStyle(fontSize: 11.5, color: AppColors.slate500)),
             ],
           ]),
         ),
