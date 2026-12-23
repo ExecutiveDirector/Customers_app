@@ -97,6 +97,60 @@ class ErrandQuote {
       );
 }
 
+/// A shop near the delivery place, with an estimated price for the list when one is known.
+class ErrandShop {
+  final String id;
+  final String name;
+  final String address;
+  final double lat;
+  final double lng;
+  final double distanceKm;
+  final List<ErrandShopLine> matched;
+  final List<String> missing;
+  final double? estimateTotal; // null = no prices for this shop
+  final double? suggestedBudget;
+
+  const ErrandShop({
+    required this.id,
+    required this.name,
+    required this.address,
+    required this.lat,
+    required this.lng,
+    required this.distanceKm,
+    required this.matched,
+    required this.missing,
+    required this.estimateTotal,
+    required this.suggestedBudget,
+  });
+
+  factory ErrandShop.fromJson(Map<String, dynamic> j) => ErrandShop(
+        id: j['id'].toString(),
+        name: (j['name'] ?? 'Shop').toString(),
+        address: (j['address'] ?? '').toString(),
+        lat: _d(j['lat']),
+        lng: _d(j['lng']),
+        distanceKm: _d(j['distance_km']),
+        matched: <ErrandShopLine>[
+          for (final dynamic e in (j['matched'] as List<dynamic>?) ?? const <dynamic>[])
+            ErrandShopLine(
+              item: (e['item'] ?? '').toString(),
+              qty: _i(e['qty']),
+              lineTotal: _d(e['line_total']),
+            ),
+        ],
+        missing: <String>[for (final dynamic e in (j['missing'] as List<dynamic>?) ?? const <dynamic>[]) e.toString()],
+        estimateTotal: j['estimate_total'] == null ? null : _d(j['estimate_total']),
+        suggestedBudget: j['suggested_budget'] == null ? null : _d(j['suggested_budget']),
+      );
+}
+
+class ErrandShopLine {
+  final String item;
+  final int qty;
+  final double lineTotal;
+  const ErrandShopLine({required this.item, required this.qty, required this.lineTotal});
+}
+
 class ErrandService {
   static const String _baseUrl = 'https://aquagas-backend.onrender.com/api/v1/errands';
   final AuthService _auth = AuthService();
@@ -155,6 +209,29 @@ class ErrandService {
     } catch (_) {
       return ErrandConfig.fallback;
     }
+  }
+
+  /// Shops near the delivery place, nearest first.
+  Future<List<ErrandShop>> nearbyShops({required ParcelPoint dropoff, required List<ErrandItem> items}) {
+    return _guard(() async {
+      final http.Response r = await http
+          .post(
+            Uri.parse('$_baseUrl/shops'),
+            headers: await _headers(),
+            body: jsonEncode(<String, dynamic>{
+              'lat': dropoff.lat,
+              'lng': dropoff.lng,
+              'items': items.map((ErrandItem e) => e.toJson()).toList(),
+            }),
+          )
+          .timeout(const Duration(seconds: 30));
+      if (r.statusCode != 200) throw _error(r);
+      final Map<String, dynamic> data = (jsonDecode(r.body) as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+      return <ErrandShop>[
+        for (final dynamic e in (data['shops'] as List<dynamic>?) ?? const <dynamic>[])
+          ErrandShop.fromJson(e as Map<String, dynamic>),
+      ];
+    });
   }
 
   /// [store] null = the rider chooses the nearest shop.
