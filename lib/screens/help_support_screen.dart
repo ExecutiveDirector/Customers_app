@@ -18,6 +18,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:aquagas/services/order_service.dart';
 import 'package:aquagas/services/support_service.dart';
 import 'package:aquagas/theme/app_colors.dart';
+import 'package:aquagas/screens/legal_policy_screen.dart';
 
 const String _supportPhone = '0710820666';
 const String _supportEmail = 'support@aquagas.co.ke';
@@ -202,6 +203,8 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                     const SizedBox(height: 24),
                     _buildFaqSection(),
                     const SizedBox(height: 24),
+                    _buildLegalSection(),
+                    const SizedBox(height: 24),
                   ],
                 ),
               ),
@@ -293,6 +296,48 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                   ticket: t,
                   onTap: () => _openTicket(t),
                 )),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLegalSection() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: AppColors.softShadow(),
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const Text('Policies & your rights',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.slate800)),
+          const SizedBox(height: 8),
+          const Text('Read how AquaGas protects your information, the rules for using the service and how refunds are handled.',
+              style: TextStyle(fontSize: 12.5, height: 1.45, color: AppColors.slate500)),
+          const SizedBox(height: 8),
+          _LegalPolicyTile(
+            icon: Icons.privacy_tip_outlined,
+            title: 'Privacy Policy',
+            subtitle: 'How we collect, use and protect your information',
+            policy: 'privacy',
+          ),
+          const Divider(height: 1),
+          _LegalPolicyTile(
+            icon: Icons.description_outlined,
+            title: 'Terms of Service',
+            subtitle: 'Rules for orders, payments and delivery',
+            policy: 'terms',
+          ),
+          const Divider(height: 1),
+          _LegalPolicyTile(
+            icon: Icons.currency_exchange_rounded,
+            title: 'Refund & Cancellation Policy',
+            subtitle: 'Cancellations, returns and repayment',
+            policy: 'refund',
+          ),
         ],
       ),
     );
@@ -1381,6 +1426,34 @@ class _SatisfactionDialogState extends State<_SatisfactionDialog> {
               style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
         ),
       ],
+    );
+  }
+}
+
+class _LegalPolicyTile extends StatelessWidget {
+  const _LegalPolicyTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.policy,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String policy;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon, color: AppColors.green600),
+      title: Text(title, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.slate800)),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 11.5, color: AppColors.slate500)),
+      trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.slate400),
+      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => LegalPolicyScreen(policy: policy),
+      )),
     );
   }
 }
