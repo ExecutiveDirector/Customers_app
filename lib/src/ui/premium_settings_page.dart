@@ -6,6 +6,7 @@ import '../core/theme_provider.dart';
 import 'premium_dialogs.dart';
 import 'package:aquagas/services/notification_service.dart';
 import 'package:aquagas/screens/help_support_screen.dart';
+import 'package:aquagas/screens/legal_policy_screen.dart';
 
 /// Premium Settings Page with professional UX
 class PremiumSettingsPage extends StatefulWidget {
@@ -268,9 +269,7 @@ class _PremiumSettingsPageState extends State<PremiumSettingsPage>
                         onTap: () => Navigator.push<void>(
                           context,
                           MaterialPageRoute<void>(
-                            builder: (_) => const _LegalPagePlaceholder(
-                              title: 'Privacy Policy',
-                            ),
+                            builder: (_) => const LegalPolicyScreen(policy: 'privacy'),
                           ),
                         ),
                         showChevron: true,
@@ -282,9 +281,7 @@ class _PremiumSettingsPageState extends State<PremiumSettingsPage>
                         onTap: () => Navigator.push<void>(
                           context,
                           MaterialPageRoute<void>(
-                            builder: (_) => const _LegalPagePlaceholder(
-                              title: 'Terms & Conditions',
-                            ),
+                            builder: (_) => const LegalPolicyScreen(policy: 'terms'),
                           ),
                         ),
                         showChevron: true,
@@ -563,52 +560,6 @@ class _ToggleTile extends StatelessWidget {
             activeColor: theme.colorScheme.primary,
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Placeholder for Privacy Policy / Terms & Conditions.
-///
-/// Deliberately not filled with invented legal text — a privacy policy and
-/// terms of service are legal documents that need to accurately describe
-/// what AquaGas actually collects/does and ideally get a legal review.
-/// Drop the real copy in below (or swap this for a WebView pointed at a
-/// hosted page) once it's ready.
-class _LegalPagePlaceholder extends StatelessWidget {
-  const _LegalPagePlaceholder({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.description_outlined,
-                size: 48, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(height: 16),
-            Text(
-              '$title content goes here.',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'This screen is wired up and ready — replace this text with '
-              'the real $title copy (or point it at a hosted page) before '
-              'launch.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ],
-        ),
       ),
     );
   }
