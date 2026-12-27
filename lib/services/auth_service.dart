@@ -620,6 +620,25 @@ class AuthService {
     }
   }
 
+  /// Delete the signed-in customer's account. Throws with the server's reason
+  /// (open order, wallet balance, ...) if it cannot be deleted yet.
+  Future<void> deleteAccount() async {
+    final String? token = await getToken();
+    if (token == null) throw Exception('Please sign in again.');
+    final response = await http.delete(
+      Uri.parse('$_hostUrl/api/v1/users/account'),
+      headers: {'Authorization': 'Bearer $token'},
+    ).timeout(const Duration(seconds: 90));
+    if (response.statusCode != 200) {
+      String message = 'Could not delete your account. Please contact support.';
+      try {
+        message = (jsonDecode(response.body) as Map<String, dynamic>)['error'] as String? ?? message;
+      } catch (_) {}
+      throw Exception(message);
+    }
+    await logout();
+  }
+
   /// Update user password
   Future<void> updatePassword({
     required String currentPassword,

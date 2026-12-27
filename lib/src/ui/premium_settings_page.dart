@@ -4,6 +4,8 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/theme_provider.dart';
 import 'premium_dialogs.dart';
+import 'package:aquagas/app.dart';
+import 'package:aquagas/services/auth_service.dart';
 import 'package:aquagas/services/notification_service.dart';
 import 'package:aquagas/screens/help_support_screen.dart';
 import 'package:aquagas/screens/legal_policy_screen.dart';
@@ -287,6 +289,13 @@ class _PremiumSettingsPageState extends State<PremiumSettingsPage>
                         showChevron: true,
                       ),
                       _SettingTile(
+                        icon: Icons.delete_forever_rounded,
+                        title: 'Delete Account',
+                        subtitle: 'Permanently remove your account',
+                        onTap: _confirmDeleteAccount,
+                        showChevron: true,
+                      ),
+                      _SettingTile(
                         icon: Icons.info_rounded,
                         title: 'Version',
                         subtitle: '1.1.7 (Latest)',
@@ -326,6 +335,49 @@ class _PremiumSettingsPageState extends State<PremiumSettingsPage>
         ],
       ),
     );
+  }
+
+  Future<void> _confirmDeleteAccount() async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Delete your account?'),
+        content: const Text(
+          'Your name, phone number and email will be removed and you will not '
+          'be able to sign in again. We keep order and payment records as the '
+          'law requires. This cannot be undone.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep account'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final NavigatorState navigator = Navigator.of(context, rootNavigator: true);
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+    try {
+      await AuthService().deleteAccount();
+      navigator.pushNamedAndRemoveUntil(Routes.signIn, (route) => false);
+      messenger.showSnackBar(
+          const SnackBar(content: Text('Your account has been deleted.')));
+    } catch (e) {
+      navigator.pop(); // close the loader
+      messenger.showSnackBar(SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
   }
 
   Widget _buildSection({
